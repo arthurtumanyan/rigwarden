@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rigwarden"
+version = "0.1.0"
+description = "Station MCP server for amateur radio operation: receive-only phase"
+requires-python = ">=3.11"
+dependencies = ["mcp>=2.3"]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "hypothesis>=6"]
+
+[project.scripts]
+rigwarden = "rigwarden.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["rigwarden*"]
+
+[tool.setuptools.package-data]
+rigwarden = ["profiles/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

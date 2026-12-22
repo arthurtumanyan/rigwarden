@@ -1,0 +1,305 @@
+{
+  "id": "us-fcc-part97-extra-r2",
+  "title": "US FCC Part 97, Amateur Extra, Region 2 (lower 48 states)",
+  "jurisdiction": "United States (FCC)",
+  "licence_class": "Amateur Extra",
+  "itu_region": 2,
+  "identification": {
+    "interval_s": 600,
+    "at_end": true
+  },
+  "segments": [
+    {
+      "band": "160m",
+      "low_hz": 1800000,
+      "high_hz": 2000000,
+      "emissions": [
+        "cw",
+        "data",
+        "phone",
+        "image"
+      ],
+      "max_pep_w": 1500,
+      "max_bandwidth_hz": {
+        "data": 2800
+      }
+    },
+    {
+      "band": "80m",
+      "low_hz": 3500000,
+      "high_hz": 3600000,
+      "emissions": [
+        "cw",
+        "data"
+      ],
+      "max_pep_w": 1500,
+      "max_bandwidth_hz": {
+        "data": 2800
+      }
+    },
+    {
+      "band": "75m",
+      "low_hz": 3600000,
+      "high_hz": 4000000,
+      "emissions": [
+        "cw",
+        "phone",
+        "image"
+      ],
+      "max_pep_w": 1500
+    },
+    {
+      "band": "40m",
+      "low_hz": 7000000,
+      "high_hz": 7125000,
+      "emissions": [
+        "cw",
+        "data"
+      ],
+      "max_pep_w": 1500,
+      "max_bandwidth_hz": {
+        "data": 2800
+      },
+      "note": "Phone in 7.075-7.100 MHz is left out: 97.307(f)(11) limits it to Regions 1 and 3 and parts of Region 2 west of 130 W or south of 20 N."
+    },
+    {
+      "band": "40m",
+      "low_hz": 7125000,
+      "high_hz": 7300000,
+      "emissions": [
+        "cw",
+        "phone",
+        "image"
+      ],
+      "max_pep_w": 1500
+    },
+    {
+      "band": "30m",
+      "low_hz": 10100000,
+      "high_hz": 10150000,
+      "emissions": [
+        "cw",
+        "data"
+      ],
+      "max_pep_w": 200,
+      "max_bandwidth_hz": {
+        "data": 2800
+      }
+    },
+    {
+      "band": "20m",
+      "low_hz": 14000000,
+      "high_hz": 14150000,
+      "emissions": [
+        "cw",
+        "data"
+      ],
+      "max_pep_w": 1500,
+      "max_bandwidth_hz": {
+        "data": 2800
+      }
+    },
+    {
+      "band": "20m",
+      "low_hz": 14150000,
+      "high_hz": 14350000,
+      "emissions": [
+        "cw",
+        "phone",
+        "image"
+      ],
+      "max_pep_w": 1500
+    },
+    {
+      "band": "17m",
+      "low_hz": 18068000,
+      "high_hz": 18110000,
+      "emissions": [
+        "cw",
+        "data"
+      ],
+      "max_pep_w": 1500,
+      "max_bandwidth_hz": {
+        "data": 2800
+      }
+    },
+    {
+      "band": "17m",
+      "low_hz": 18110000,
+      "high_hz": 18168000,
+      "emissions": [
+        "cw",
+        "phone",
+        "image"
+      ],
+      "max_pep_w": 1500
+    },
+    {
+      "band": "15m",
+      "low_hz": 21000000,
+      "high_hz": 21200000,
+      "emissions": [
+        "cw",
+        "data"
+      ],
+      "max_pep_w": 1500,
+      "max_bandwidth_hz": {
+        "data": 2800
+      }
+    },
+    {
+      "band": "15m",
+      "low_hz": 21200000,
+      "high_hz": 21450000,
+      "emissions": [
+        "cw",
+        "phone",
+        "image"
+      ],
+      "max_pep_w": 1500
+    },
+    {
+      "band": "12m",
+      "low_hz": 24890000,
+      "high_hz": 24930000,
+      "emissions": [
+        "cw",
+        "data"
+      ],
+      "max_pep_w": 1500,
+      "max_bandwidth_hz": {
+        "data": 2800
+      }
+    },
+    {
+      "band": "12m",
+      "low_hz": 24930000,
+      "high_hz": 24990000,
+      "emissions": [
+        "cw",
+        "phone",
+        "image"
+      ],
+      "max_pep_w": 1500
+    },
+    {
+      "band": "10m",
+      "low_hz": 28000000,
+      "high_hz": 28300000,
+      "emissions": [
+        "cw",
+        "data"
+      ],
+      "max_pep_w": 1500,
+      "max_bandwidth_hz": {
+        "data": 2800
+      }
+    },
+    {
+      "band": "10m",
+      "low_hz": 28300000,
+      "high_hz": 29700000,
+      "emissions": [
+        "cw",
+        "phone",
+        "image"
+      ],
+      "max_pep_w": 1500
+    },
+    {
+      "band": "6m",
+      "low_hz": 50000000,
+      "high_hz": 50100000,
+      "emissions": [
+        "cw"
+      ],
+      "max_pep_w": 1500,
+      "note": "CW only: 97.305(c) lists no other emission below 50.1 MHz."
+    },
+    {
+      "band": "6m",
+      "low_hz": 50100000,
+      "high_hz": 54000000,
+      "emissions": [
+        "cw",
+        "data",
+        "phone",
+        "image"
+      ],
+      "max_pep_w": 1500,
+      "max_bandwidth_hz": {
+        "data": 20000
+      }
+    },
+    {
+      "band": "2m",
+      "low_hz": 144000000,
+      "high_hz": 144100000,
+      "emissions": [
+        "cw"
+      ],
+      "max_pep_w": 1500,
+      "note": "CW only: 97.305(c) lists no other emission below 144.1 MHz."
+    },
+    {
+      "band": "2m",
+      "low_hz": 144100000,
+      "high_hz": 148000000,
+      "emissions": [
+        "cw",
+        "data",
+        "phone",
+        "image"
+      ],
+      "max_pep_w": 1500,
+      "max_bandwidth_hz": {
+        "data": 20000
+      }
+    },
+    {
+      "band": "1.25m",
+      "low_hz": 222000000,
+      "high_hz": 225000000,
+      "emissions": [
+        "cw",
+        "data",
+        "phone",
+        "image"
+      ],
+      "max_pep_w": 1500,
+      "max_bandwidth_hz": {
+        "data": 20000
+      },
+      "note": "Data bandwidth capped at 20 kHz here as a conservative value; 97.307(f)(6) was not checked for this profile."
+    },
+    {
+      "band": "70cm",
+      "low_hz": 420000000,
+      "high_hz": 450000000,
+      "emissions": [
+        "cw",
+        "data",
+        "phone",
+        "image"
+      ],
+      "max_pep_w": 1500,
+      "max_bandwidth_hz": {
+        "data": 20000
+      },
+      "note": "97.313(f) limits some areas to 50 W PEP; set station_max_power_w to 50 if you are in one. Data bandwidth capped at 20 kHz as a conservative value."
+    }
+  ],
+  "sources": [
+    "https://www.law.cornell.edu/cfr/text/47/97.301",
+    "https://www.law.cornell.edu/cfr/text/47/97.305",
+    "https://www.law.cornell.edu/cfr/text/47/97.307",
+    "https://www.ecfr.gov/current/title-47/section-97.313",
+    "https://www.law.cornell.edu/cfr/text/47/97.119"
+  ],
+  "checked_on": "2026-12-22",
+  "notes": [
+    "Left out on purpose, so they are refused: 2200 m and 630 m (EIRP limits and prior notification), 60 m (channels and ERP limits), 219-220 MHz, 23 cm and above.",
+    "Phone and image bandwidth is not capped by number in 97.307(f)(2); the station config and rig limit it.",
+    "Covers the lower 48 states. Alaska, Hawaii and territories need their own profile."
+  ]
+}

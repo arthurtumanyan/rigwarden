@@ -1,0 +1,16 @@
+{
+  "callsign": "N0CALL",
+  "grid": "AA00aa",
+  "licence": {
+    "profile": "../rigwarden/profiles/template-national.json",
+    "sha256": "run: python -m rigwarden profile-digest <profile> and paste the result here"
+  },
+  "station_max_power_w": 100,
+  "rigs": [
+    {"id": "hf", "name": "Main HF rig", "rigctld": {"host": "127.0.0.1", "port": 4532}},
+    {"id": "vhf", "name": "2 m mobile", "rigctld": {"host": "127.0.0.1", "port": 4533}},
+    {"id": "ht", "name": "Handheld on the APRS decoder", "known_radio": "yaesu-ft70d"}
+  ],
+  "wsjtx": {"host": "127.0.0.1", "port": 2237},
+  "data_dir": "/var/lib/rigwarden"
+}

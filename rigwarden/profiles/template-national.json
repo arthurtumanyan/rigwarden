@@ -1,0 +1,19 @@
+{
+  "id": "template-national",
+  "title": "Template for a national licence (refuses everything until filled in)",
+  "jurisdiction": "FILL IN: country and licensing authority",
+  "licence_class": "FILL IN: class as printed on the licence",
+  "itu_region": 1,
+  "identification": {
+    "interval_s": 600,
+    "at_end": true
+  },
+  "segments": [],
+  "sources": [],
+  "notes": [
+    "Copy this file, fill in one segment per contiguous range from the national band table, and cite the official source for each in sources.",
+    "Use the strictest value when a rule is unclear. Leave a band out if you cannot source it: anything not listed is refused.",
+    "Set identification.interval_s from the national rule; ITU RR 25.9 only says 'at short intervals'.",
+    "Each segment: band, low_hz, high_hz, emissions (cw, data, phone, image), max_pep_w, optional max_bandwidth_hz per emission, optional note."
+  ]
+}

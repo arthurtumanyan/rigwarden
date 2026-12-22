@@ -1,0 +1,428 @@
+Caps dump for model: 1037
+Model name:	FTDX-3000
+Mfg name:	Yaesu
+Backend version:	20230328.10
+Backend copyright:	LGPL
+Backend status:	Stable
+Rig type:	Other Receiver Transmitter Transceiver 
+PTT type:	Rig capable
+DCD type:	None
+Port type:	RS-232
+Serial speed: 4800..38400 bauds, 8N2 CTS/RTS
+Write delay: 0mS, timeout 2000mS, 3 retry
+Post Write delay: 5mS
+Has targetable VFO: Y
+Has async data support: N
+Announce: 0x0
+Max RIT: -9.999kHz/+9.999kHz
+Max XIT: -9.999kHz/+9.999kHz
+Max IF-SHIFT: -1.0kHz/+1.0kHz
+Preamp: 10dB 17dB
+Attenuator: 6dB 12dB 18dB
+AGC levels: 0=OFF 2=FAST 5=MEDIUM 3=SLOW 6=AUTO
+
+CTCSS: 67.0 69.3 71.9 74.4 77.0 79.7 82.5 85.4 88.5 91.5 94.8 97.4 100.0 103.5 107.2 110.9 114.8 118.8 123.0 127.3 131.8 136.5 141.3 146.2 151.4 156.7 159.8 162.2 165.5 167.9 171.3 173.8 177.3 179.9 183.5 186.2 189.9 192.8 196.6 199.5 203.5 206.5 210.7 218.1 225.7 229.1 233.6 241.8 250.3 254.1 Hz, 50 tones
+DCS: None
+Get functions: NB COMP VOX TONE TSQL FBKIN ANF NR APF MON MN LOCK RIT TUNER XIT NB2 
+Set functions: NB COMP VOX TONE TSQL FBKIN ANF NR APF MON MN LOCK RIT TUNER XIT NB2 
+Extra functions:
+Get level: PREAMP(10..20/10) ATT(12..12/0) VOXDELAY(3..300/1) AF(0..1/0.00392157) RF(0..1/0.00392157) SQL(0..1/0.01) IF(-1200..1200/20) NR(0..1/0.1) CWPITCH(300..1050/10) RFPOWER(0.05..1/0.01) MICGAIN(0..1/0.01) KEYSPD(4..60/1) NOTCHF(1..4000/10) COMP(0..1/0.01) AGC(0..0/0) BKINDL(30..3000/1) METER(0..0/0) VOXGAIN(0..1/0.01) ANTIVOX(0..1/0.01) RAWSTR(0..255/0) SWR(0..5/0.00392157) ALC(0..1/0.01) STRENGTH(0..60/0) RFPOWER_METER(0..1/0.00392157) COMP_METER(0..1/0.00392157) VD_METER(0..1/0.00392157) ID_METER(0..1/0.00392157) MONITOR_GAIN(0..1/0.01) RFPOWER_METER_WATTS(0..100/0.00392157) BAND_SELECT(0..16/1) 
+Set level: PREAMP(10..20/10) ATT(12..12/0) VOXDELAY(3..300/1) AF(0..1/0.00392157) RF(0..1/0.00392157) SQL(0..1/0.01) IF(-1200..1200/20) NR(0..1/0.1) CWPITCH(300..1050/10) RFPOWER(0.05..1/0.01) MICGAIN(0..1/0.01) KEYSPD(4..60/1) NOTCHF(1..4000/10) COMP(0..1/0.01) AGC(0..0/0) BKINDL(30..3000/1) METER(0..0/0) VOXGAIN(0..1/0.01) ANTIVOX(0..1/0.01) MONITOR_GAIN(0..1/0.01) BAND_SELECT(0..16/1) 
+Extra levels:
+	ROOFINGFILTER
+		Type: COMBO
+		Default: 
+		Label: Roofing filter
+		Tooltip: Roofing filter
+		Values: 0="AUTO" 1="15 kHz" 2="6 kHz" 3="3 kHz" 4="600 Hz" 5="300 Hz" 6="AUTO - 15 kHz" 7="AUTO - 6 kHz" 8="AUTO - 3 kHz" 9="AUTO - 600 Hz" 10="AUTO - 300 Hz"
+	KEYER
+		Type: CHECKBUTTON
+		Default: 
+		Label: Keyer
+		Tooltip: Keyer on/off
+	APF_FREQ
+		Type: NUMERIC
+		Default: 
+		Label: APF frequency
+		Tooltip: Audio peak filter frequency
+		Range: -250..250/10
+	APF_WIDTH
+		Type: COMBO
+		Default: 
+		Label: APF width
+		Tooltip: Audio peak filter width
+		Values: 0="Narrow" 1="Medium" 2="Wide"
+	CONTOUR
+		Type: CHECKBUTTON
+		Default: 
+		Label: Contour
+		Tooltip: Contour on/off
+	CONTOUR_FREQ
+		Type: NUMERIC
+		Default: 
+		Label: Contour frequency
+		Tooltip: Contour frequency
+		Range: 100..4000/100
+	CONTOUR_LEVEL
+		Type: NUMERIC
+		Default: 
+		Label: Contour level
+		Tooltip: Contour level (dB)
+		Range: -40..20/1
+	CONTOUR_WIDTH
+		Type: NUMERIC
+		Default: 
+		Label: Contour width
+		Tooltip: Contour width
+		Range: 1..11/1
+Get parameters: 
+Set parameters: 
+Extra parameters:
+Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D FMN AMN 
+VFO list: Sub Main MEM 
+VFO Ops: CPY XCHG FROM_VFO TO_VFO UP DOWN BAND_UP BAND_DOWN TUNE TOGGLE 
+Scan Ops: VFO 
+Number of banks:	0
+Memory name desc size:	0
+Memories:
+	1..99:   	MEM
+	  Mem caps: FREQ MODE RPTRSHIFT RIT XIT TONE CTCSS 
+	100..117:   	EDGE
+	  Mem caps: FREQ MODE RPTRSHIFT RIT XIT TONE CTCSS 
+TX ranges #1 for ITU1:
+	1810000 Hz - 2000000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: CW USB LSB RTTY FM PKTLSB PKTUSB FM-D FMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 5 W, High power: 200 W
+	3500000 Hz - 3800000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: CW USB LSB RTTY FM PKTLSB PKTUSB FM-D FMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 5 W, High power: 200 W
+	7000000 Hz - 7200000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: CW USB LSB RTTY FM PKTLSB PKTUSB FM-D FMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 5 W, High power: 200 W
+	10100000 Hz - 10150000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: CW USB LSB RTTY FM PKTLSB PKTUSB FM-D FMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 5 W, High power: 200 W
+	14000000 Hz - 14350000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: CW USB LSB RTTY FM PKTLSB PKTUSB FM-D FMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 5 W, High power: 200 W
+	18068000 Hz - 18168000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: CW USB LSB RTTY FM PKTLSB PKTUSB FM-D FMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 5 W, High power: 200 W
+	21000000 Hz - 21450000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: CW USB LSB RTTY FM PKTLSB PKTUSB FM-D FMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 5 W, High power: 200 W
+	24890000 Hz - 24990000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: CW USB LSB RTTY FM PKTLSB PKTUSB FM-D FMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 5 W, High power: 200 W
+	28000000 Hz - 29700000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: CW USB LSB RTTY FM PKTLSB PKTUSB FM-D FMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 5 W, High power: 200 W
+	1810000 Hz - 2000000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: AM AMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 2 W, High power: 75 W
+	3500000 Hz - 3800000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: AM AMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 2 W, High power: 75 W
+	7000000 Hz - 7200000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: AM AMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 2 W, High power: 75 W
+	10100000 Hz - 10150000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: AM AMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 2 W, High power: 75 W
+	14000000 Hz - 14350000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: AM AMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 2 W, High power: 75 W
+	18068000 Hz - 18168000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: AM AMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 2 W, High power: 75 W
+	21000000 Hz - 21450000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: AM AMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 2 W, High power: 75 W
+	24890000 Hz - 24990000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: AM AMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 2 W, High power: 75 W
+	28000000 Hz - 29700000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: AM AMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 2 W, High power: 75 W
+	50000000 Hz - 54000000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: CW USB LSB RTTY FM PKTLSB PKTUSB FM-D FMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 5 W, High power: 200 W
+	50000000 Hz - 54000000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: AM AMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 2 W, High power: 75 W
+RX ranges #1 for USA:
+	30000 Hz - 60000000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D FMN AMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+TX ranges #2 for EUR:
+	1800000 Hz - 2000000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: CW USB LSB RTTY FM PKTLSB PKTUSB FM-D FMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 5 W, High power: 200 W
+	3500000 Hz - 4000000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: CW USB LSB RTTY FM PKTLSB PKTUSB FM-D FMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 5 W, High power: 200 W
+	7000000 Hz - 7300000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: CW USB LSB RTTY FM PKTLSB PKTUSB FM-D FMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 5 W, High power: 200 W
+	10100000 Hz - 10150000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: CW USB LSB RTTY FM PKTLSB PKTUSB FM-D FMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 5 W, High power: 200 W
+	14000000 Hz - 14350000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: CW USB LSB RTTY FM PKTLSB PKTUSB FM-D FMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 5 W, High power: 200 W
+	18068000 Hz - 18168000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: CW USB LSB RTTY FM PKTLSB PKTUSB FM-D FMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 5 W, High power: 200 W
+	21000000 Hz - 21450000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: CW USB LSB RTTY FM PKTLSB PKTUSB FM-D FMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 5 W, High power: 200 W
+	24890000 Hz - 24990000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: CW USB LSB RTTY FM PKTLSB PKTUSB FM-D FMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 5 W, High power: 200 W
+	28000000 Hz - 29700000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: CW USB LSB RTTY FM PKTLSB PKTUSB FM-D FMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 5 W, High power: 200 W
+	1800000 Hz - 2000000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: AM AMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 2 W, High power: 75 W
+	3500000 Hz - 4000000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: AM AMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 2 W, High power: 75 W
+	7000000 Hz - 7300000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: AM AMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 2 W, High power: 75 W
+	10100000 Hz - 10150000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: AM AMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 2 W, High power: 75 W
+	14000000 Hz - 14350000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: AM AMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 2 W, High power: 75 W
+	18068000 Hz - 18168000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: AM AMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 2 W, High power: 75 W
+	21000000 Hz - 21450000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: AM AMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 2 W, High power: 75 W
+	24890000 Hz - 24990000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: AM AMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 2 W, High power: 75 W
+	28000000 Hz - 29700000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: AM AMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 2 W, High power: 75 W
+	50000000 Hz - 54000000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: CW USB LSB RTTY FM PKTLSB PKTUSB FM-D FMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 5 W, High power: 200 W
+	50000000 Hz - 54000000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: AM AMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+		Low power: 2 W, High power: 75 W
+RX ranges #2 for EUR:
+	30000 Hz - 60000000 Hz
+		VFO list: Sub Main MEM 
+		Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D FMN AMN 
+		Antenna list: ANT1 ANT2 ANT3 ANT4 
+TX ranges #3 for TBD:
+RX ranges #3 for TBD:
+TX ranges #4 for TBD:
+RX ranges #4 for TBD:
+TX ranges #5 for TBD:
+RX ranges #5 for TBD:
+TX ranges #1 status for ITU1:	OK (0)
+RX ranges #1 status for USA:	OK (0)
+TX ranges #2 status for EUR:	OK (0)
+RX ranges #2 status for EUR:	OK (0)
+TX ranges #3 status for TBD:	OK (0)
+RX ranges #3 status for TBD:	OK (0)
+TX ranges #4 status for TBD:	OK (0)
+RX ranges #4 status for TBD:	OK (0)
+TX ranges #5 status for TBD:	OK (0)
+RX ranges #5 status for TBD:	OK (0)
+Tuning steps:
+	10.0 Hz:   	CW USB LSB RTTY CWR RTTYR PKTLSB PKTUSB 
+	100.0 Hz:   	CW USB LSB RTTY CWR RTTYR PKTLSB PKTUSB 
+	100.0 Hz:   	AM AMN 
+	1.0000 kHz:   	AM AMN 
+	100.0 Hz:   	FM FM-D FMN 
+	1.0000 kHz:   	FM FM-D FMN 
+Tuning steps status:	OK (0)
+Filters:
+	1.8000 kHz:   	CW RTTY CWR RTTYR PKTLSB PKTUSB 
+	500.0 Hz:   	CW RTTY CWR RTTYR PKTLSB PKTUSB 
+	2.4000 kHz:   	CW RTTY CWR RTTYR PKTLSB PKTUSB 
+	2.4000 kHz:   	USB LSB 
+	1.8000 kHz:   	USB LSB 
+	4.0000 kHz:   	USB LSB 
+	9.0000 kHz:   	AM AMN 
+	6.0000 kHz:   	AM AMN 
+	16.0000 kHz:   	FM FM-D FMN 
+	9.0000 kHz:   	FM FM-D FMN 
+	ANY:   	CW USB LSB RTTY CWR RTTYR PKTLSB PKTUSB 
+Bandwidths:
+	AM	Normal: 9.0000 kHz,	Narrow: 6.0000 kHz,	Wide: 0.0 Hz
+	CW	Normal: 1.8000 kHz,	Narrow: 500.0 Hz,	Wide: 2.4000 kHz
+	USB	Normal: 2.4000 kHz,	Narrow: 1.8000 kHz,	Wide: 4.0000 kHz
+	LSB	Normal: 2.4000 kHz,	Narrow: 1.8000 kHz,	Wide: 4.0000 kHz
+	RTTY	Normal: 1.8000 kHz,	Narrow: 500.0 Hz,	Wide: 2.4000 kHz
+	FM	Normal: 16.0000 kHz,	Narrow: 9.0000 kHz,	Wide: 0.0 Hz
+	CWR	Normal: 1.8000 kHz,	Narrow: 500.0 Hz,	Wide: 2.4000 kHz
+	RTTYR	Normal: 1.8000 kHz,	Narrow: 500.0 Hz,	Wide: 2.4000 kHz
+	PKTLSB	Normal: 1.8000 kHz,	Narrow: 500.0 Hz,	Wide: 2.4000 kHz
+	PKTUSB	Normal: 1.8000 kHz,	Narrow: 500.0 Hz,	Wide: 2.4000 kHz
+	FM-D	Normal: 16.0000 kHz,	Narrow: 9.0000 kHz,	Wide: 0.0 Hz
+	FMN	Normal: 16.0000 kHz,	Narrow: 9.0000 kHz,	Wide: 0.0 Hz
+	AMN	Normal: 9.0000 kHz,	Narrow: 6.0000 kHz,	Wide: 0.0 Hz
+Spectrum scopes: None
+Spectrum modes: 
+Spectrum spans: 
+Spectrum averaging modes: 
+Spectrum attenuator: None
+Has priv data:	Y
+Has Init:	Y
+Has Cleanup:	Y
+Has Open:	Y
+Has Close:	Y
+Can set Conf:	Y
+Can get Conf:	N
+Can set Frequency:	Y
+Can get Frequency:	Y
+Can set Mode:	Y
+Can get Mode:	Y
+Can set VFO:	Y
+Can get VFO:	Y
+Can set PTT:	Y
+Can get PTT:	Y
+Can get DCD:	N
+Can set Repeater Duplex:	Y
+Can get Repeater Duplex:	Y
+Can set Repeater Offset:	Y
+Can get Repeater Offset:	Y
+Can set Split Freq:	E
+Can get Split Freq:	E
+Can set Split Mode:	E
+Can get Split Mode:	E
+Can set Split VFO:	Y
+Can get Split VFO:	Y
+Can set Tuning Step:	Y
+Can get Tuning Step:	Y
+Can set RIT:	Y
+Can get RIT:	Y
+Can set XIT:	Y
+Can get XIT:	Y
+Can set CTCSS:	Y
+Can get CTCSS:	Y
+Can set DCS:	N
+Can get DCS:	N
+Can set CTCSS Squelch:	Y
+Can get CTCSS Squelch:	Y
+Can set DCS Squelch:	N
+Can get DCS Squelch:	N
+Can set Power Stat:	Y
+Can get Power Stat:	Y
+Can Reset:	N
+Can get Ant:	Y
+Can set Ant:	Y
+Can set Transceive:	Y
+Can get Transceive:	Y
+Can set Func:	Y
+Can get Func:	Y
+Can set Level:	Y
+Can get Level:	Y
+Can set Param:	N
+Can get Param:	N
+Can send DTMF:	N
+Can recv DTMF:	N
+Can send Morse:	Y
+Can send Voice:	N
+Can decode Events:	N
+Can set Bank:	N
+Can set Mem:	Y
+Can get Mem:	Y
+Can set Channel:	Y
+Can get Channel:	Y
+Can ctl Mem/VFO:	Y
+Can Scan:	Y
+Can get Info:	Y
+Can get power2mW:	Y
+Can get mW2power:	Y
+
+Overall backend warnings: 0   

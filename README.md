@@ -1,0 +1,48 @@
+# rigwarden
+
+Station MCP server and operator skill for amateur radio, phase 1: receive only.
+
+No code in this phase can key a transmitter. The rigctld client sends only commands from a fixed read and tune list, the WSJT-X listener never sends a datagram, and the server exposes no transmit tool.
+
+## What phase 1 does
+
+| Tool | Purpose |
+| --- | --- |
+| station_status | Frequency, mode, VFO, PTT state and meters of every CAT rig; WSJT-X link state |
+| rig_capabilities | What each radio can do through a computer and what still needs a hardware test |
+| licence_profile | The licence profile in force |
+| check_transmission | Licence verdict for a proposed emission (advisory) |
+| tune_rx | Set frequency and mode for listening, with readback check; refused while keyed |
+| recent_decodes | WSJT-X decodes, marked untrusted |
+| space_weather | NOAA SWPC Kp and 10.7 cm flux with their age |
+| log_add, log_query, log_export_adi, log_import_adi | Local log, ADIF 3.1.7 |
+| audit_tail | Hash-chained audit log of every call |
+
+## Licence profiles
+
+A profile lists segments, emission classes, power and bandwidth limits and the ID rule for one licence class in one jurisdiction. Anything not listed is refused. The station config pins the profile by SHA-256, so an edited profile is refused until the pin is updated on the host.
+
+- `us-fcc-part97-extra-r2.json`: US Amateur Extra, lower 48 states, from 47 CFR 97.301, 97.305, 97.307, 97.313 and 97.119 (checked 2026-12-22). Leaves out 2200 m, 630 m, 60 m, 219-220 MHz and 23 cm and up.
+- `template-national.json`: fill in from a national band table.
+- `template-cept-tr6101-visitor.json`: operating abroad under CEPT T/R 61-01.
+
+Print a digest for the pin with `python -m rigwarden profile-digest <profile>`.
+
+## Radios
+
+Any rig with a Hamlib backend works through rigctld; what it supports is read from rigctld at run time (`rig_capabilities`). A rig entry with a `rigctld` block is a CAT rig; one without is a manual receiver that the server cannot tune or read. `known_radio` optionally attaches notes from earlier hardware checks (`rigwarden/rigs.py`): yaesu-ftdx3000, yaesu-ft70d, anytone-dmr-handheld, quansheng-uv-k5.
+
+## Running
+
+1. Start rigctld on loopback, for example `rigctld -m 1037 -r /dev/ttyUSB0 -s 38400 -T 127.0.0.1 -t 4532`.
+2. Copy `examples/station.example.json`, fill it in and pin the profile.
+3. Run `python -m rigwarden serve station.json` as an MCP stdio server.
+4. Install `skill/` as the operator skill.
+
+## Tests
+
+`python -m pytest` runs the suite against a real `rigctld -m 1` dummy rig, a scripted fault-injecting rigctld, built WSJT-X datagrams and fixed SWPC payloads. Requires Hamlib utilities, pytest and hypothesis.
+
+## Still needs real hardware
+
+See `HARDWARE-TESTS.md`.

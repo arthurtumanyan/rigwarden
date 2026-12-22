@@ -1,0 +1,21 @@
+{
+  "id": "template-cept-tr6101-visitor",
+  "title": "Template for operating abroad under CEPT T/R 61-01 (refuses everything until filled in)",
+  "jurisdiction": "FILL IN: host country that applies T/R 61-01",
+  "licence_class": "CEPT licence (host country's privileges for that class)",
+  "itu_region": 1,
+  "identification": {
+    "interval_s": 600,
+    "at_end": true
+  },
+  "segments": [],
+  "sources": [
+    "https://docdb.cept.org/download/4422"
+  ],
+  "notes": [
+    "Under T/R 61-01 a visitor uses the host country's privileges, so the segments come from the host country's national table, not the home licence.",
+    "Check the host country is listed in the current T/R 61-01 annexes before use.",
+    "Station identification while visiting uses the host prefix before the home call sign, separated by a slash.",
+    "Fill segments exactly as for template-national.json."
+  ]
+}
