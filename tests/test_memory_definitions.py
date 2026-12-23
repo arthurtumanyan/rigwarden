@@ -25,7 +25,11 @@ def blank(definition):
         image[5450:5450 + 4800] = b"\xff" * 4800  # empty bank slots
         definition.apply_checksums(image)
         return image
-    return bytearray(b"\xff" * definition.image_size)
+    image = bytearray(b"\xff" * definition.image_size)
+    bitmap = definition.tables.get("bitmap")
+    if bitmap is not None:                         # a channel bitmap: no channel in use
+        image[bitmap.offset:bitmap.end(definition.count)] = bytes(bitmap.end(definition.count) - bitmap.offset)
+    return image
 
 
 def record(definition, image, number, size=16):
@@ -134,7 +138,7 @@ def test_radio_limits_are_reported():
 
 
 def test_roundtrip_of_programmed_images():
-    for definition in (K5, UV5R, FT70):
+    for definition in (K5, UV5R, FT70, DEFS["anytone-d878uv2"]):
         image = blank(definition)
         first = definition.first
         definition.apply(image, first, Channel(first, 145_500_000, "ONE", "+", 600_000, "FM", "88.5", "",

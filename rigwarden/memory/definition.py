@@ -32,7 +32,7 @@ from .channel import CTCSS_TONES, DCS_CODES, Channel, ChannelError, Tone, parse_
 FORMAT = "rigwarden-radio/1"
 BUILTIN_DIR = Path(__file__).resolve().parent.parent / "radios"
 DCS_LISTS = {"standard": DCS_CODES, "standard+645": tuple(sorted(DCS_CODES + (645,)))}
-BANDWIDTH_HZ = {"FM": 16000, "NFM": 11000, "AM": 6000, "NAM": 6000, "DN": 12500}
+BANDWIDTH_HZ = {"FM": 16000, "NFM": 11000, "AM": 6000, "NAM": 6000, "DN": 12500, "DMR": 7600}
 
 
 class DefinitionError(ValueError):
@@ -43,6 +43,12 @@ class DefinitionError(ValueError):
 class Table:
     offset: int
     stride: int
+    bit_stride: int = 0   # for bitmaps: bits between channels; bits fields then count bits from the table start
+
+    def end(self, count: int) -> int:
+        if self.bit_stride:
+            return self.offset + (count * self.bit_stride + 7) // 8
+        return self.offset + (count - 1) * self.stride + 1
 
 
 @dataclass(frozen=True)
@@ -116,7 +122,7 @@ class RadioDefinition:
         tx = self.spec["tx"]
         if tx["scheme"] == "absolute":
             return ("", "+", "-", "split", "off")
-        return tuple(tx["values"]) + (("off",) if "off" in tx else ())
+        return tuple(tx["values"]) + (("off",) if "off" in tx or "inhibit" in tx else ())
 
     def power_watts(self) -> dict[str, float]:
         return {p.name: p.watts for p in self.power_levels}
@@ -138,15 +144,23 @@ class RadioDefinition:
         t = self.tables[table]
         return t.offset + index * t.stride + at
 
+    def _bit_address(self, bits: Bits, index: int) -> tuple[int, int]:
+        table = self.tables[bits.table]
+        if table.bit_stride:
+            position = index * table.bit_stride + bits.shift
+            return table.offset + bits.byte + position // 8, position % 8
+        return self._address(bits.table, index, bits.byte), bits.shift
+
     def read_bits(self, image: bytes | bytearray, bits: Bits, index: int) -> int:
-        return (image[self._address(bits.table, index, bits.byte)] >> bits.shift) & ((1 << bits.width) - 1)
+        addr, shift = self._bit_address(bits, index)
+        return (image[addr] >> shift) & ((1 << bits.width) - 1)
 
     def write_bits(self, image: bytearray, bits: Bits, index: int, value: int) -> None:
         mask = (1 << bits.width) - 1
         if not 0 <= value <= mask:
             raise ChannelError(f"value {value} does not fit {bits.width} bits")
-        addr = self._address(bits.table, index, bits.byte)
-        image[addr] = (image[addr] & ~(mask << bits.shift)) | (value << bits.shift)
+        addr, shift = self._bit_address(bits, index)
+        image[addr] = (image[addr] & ~(mask << shift)) | (value << shift)
 
     def read_raw(self, image: bytes | bytearray, num: Num, index: int) -> bytes:
         addr = self._address(num.table, index, num.at)
@@ -286,6 +300,9 @@ class RadioDefinition:
             return
         if channel.number != number:
             raise ChannelError("channel number does not match the slot")
+        if channel.mode in self.spec.get("mode_read_only", ()) and (old is None or old.mode != channel.mode):
+            raise ChannelError(f"channel {number}: {channel.mode} channels need settings this definition "
+                               "does not cover; create them on the radio or with its own software")
         reasons = self.check(channel)
         if reasons:
             raise ChannelError(f"channel {number}: " + "; ".join(reasons))
@@ -398,6 +415,21 @@ def _decode_tones(d: RadioDefinition, image, index: int) -> tuple[Tone | None, T
             else:
                 out.append(None)
         return out[0], out[1]
+    if scheme == "type_index":
+        out = []
+        for side in ("tx", "rx"):
+            kind = {v: k for k, v in spec["types"].items()}.get(d.read_bits(image, _bits(spec[f"{side}_type"]), index))
+            if kind == "ctcss":
+                i = d.read_bits(image, _bits(spec[f"{side}_ctcss"]), index) - spec.get("ctcss_index_offset", 0)
+                out.append(Tone("ctcss", CTCSS_TONES[i]) if 0 <= i < len(CTCSS_TONES) else None)
+            elif kind == "dcs":
+                value = d.read_num(image, _num(spec[f"{side}_dcs"]), index)
+                inverted = value >= spec["inverted_add"]
+                code = int(f"{value - spec['inverted_add'] if inverted else value:o}")
+                out.append(Tone("dcs", code, inverted) if code in dcs else None)
+            else:
+                out.append(None)
+        return out[0], out[1]
     if scheme == "single_tone":
         mode = d.read_bits(image, _bits(spec["mode"]), index)
         pattern = spec["modes"][mode] if mode < len(spec["modes"]) else None
@@ -464,6 +496,21 @@ def _encode_tones(d: RadioDefinition, image: bytearray, index: int,
             d.write_bits(image, _bits(spec[f"{side}_type"]), index, spec["types"][kind])
             d.write_bits(image, _bits(spec[f"{side}_code"]), index, code)
         return
+    if scheme == "type_index":
+        for side, tone in (("tx", tx), ("rx", rx)):
+            kind = tone.kind if tone else "none"
+            d.write_bits(image, _bits(spec[f"{side}_type"]), index, spec["types"][kind])
+            if tone and tone.kind == "ctcss":
+                d.write_bits(image, _bits(spec[f"{side}_ctcss"]), index,
+                             CTCSS_TONES.index(tone.value) + spec.get("ctcss_index_offset", 0))
+            elif tone:
+                dcs_index(tone)
+                value = int(f"{tone.value:d}", 8) + (spec["inverted_add"] if tone.reversed else 0)
+                d.write_num(image, _num(spec[f"{side}_dcs"]), index, value)
+        if "squelch" in spec:
+            squelch = spec["squelch"]
+            d.write_bits(image, _bits(squelch["bits"]), index, squelch["tone" if rx else "carrier"])
+        return
     if scheme == "single_tone":
         kinds = [tx.kind if tx else "", rx.kind if rx else ""]
         if tx and rx and tx.kind == rx.kind and tx.value != rx.value:
@@ -506,6 +553,8 @@ def _decode_tx(d: RadioDefinition, image, index: int, freq: int) -> tuple[str, i
         if abs(tx - freq) > spec["split_above_hz"]:
             return "split", tx
         return ("+" if tx > freq else "-"), abs(tx - freq)
+    if "inhibit" in spec and d.read_bits(image, _bits(spec["inhibit"]), index):
+        return "off", 0
     offset = d.read_hz(image, _num(spec["offset"]), index)
     value = d.read_bits(image, _bits(spec["duplex"]), index)
     off = spec.get("off")
@@ -529,6 +578,12 @@ def _encode_tx(d: RadioDefinition, image: bytearray, index: int, ch: Channel) ->
             d.write_hz(image, num, index, tx)
         return
     offset_num, duplex_bits = _num(spec["offset"]), _bits(spec["duplex"])
+    if "inhibit" in spec:
+        d.write_bits(image, _bits(spec["inhibit"]), index, int(ch.duplex == "off"))
+        if ch.duplex == "off":
+            d.write_bits(image, duplex_bits, index, spec["values"][""])
+            d.write_hz(image, offset_num, index, 0)
+            return
     if ch.duplex == "off":
         d.write_bits(image, duplex_bits, index, spec["off"]["value"])
         d.write_hz(image, offset_num, index, ch.freq_hz)
@@ -551,11 +606,13 @@ def _condition(d: RadioDefinition, image, index: int, cond: dict) -> bool:
         return value == index if cond.get("equals_index") else value in cond["in"]
     if "references" in cond:
         ref = cond["references"]
-        for i in range(ref["count"]):
-            addr = ref["offset"] + i * ref["size"]
-            value = int.from_bytes(image[addr:addr + ref["size"]], ref["endian"])
-            if value != ref["free"] and value & ref.get("type_mask", 0) == 0 and value & ref["mask"] == index:
-                return True
+        for group in range(ref.get("groups", 1)):
+            base = ref["offset"] + group * ref.get("group_stride", 0)
+            for i in range(ref["count"]):
+                addr = base + i * ref["size"]
+                value = int.from_bytes(image[addr:addr + ref["size"]], ref["endian"])
+                if value != ref["free"] and value & ref.get("type_mask", 0) == 0 and value & ref["mask"] == index:
+                    return True
         return False
     raise DefinitionError(f"unknown condition {cond}")
 
@@ -617,13 +674,15 @@ def parse_definition(raw: dict, path: Path | None = None) -> RadioDefinition:
     if not isinstance(raw, dict) or raw.get("format") != FORMAT:
         raise DefinitionError(f"{where}: format must be {FORMAT}")
     ch = _need(raw, "channels", where)
-    tables = {name: Table(int(t["offset"]), int(t["stride"])) for name, t in _need(ch, "tables", where).items()}
+    tables = {name: Table(int(t["offset"]), int(t.get("stride", 0)), int(t.get("bit_stride", 0)))
+              for name, t in _need(ch, "tables", where).items()}
     if "record" not in tables:
         raise DefinitionError(f"{where}: channels.tables needs a record table")
     spec = {k: v for k, v in ch.items() if k not in ("first", "count", "tables")}
     for key in ("freq", "tx", "mode", "tones", "name", "empty_when", "create", "clear"):
         _need(spec, key, f"{where} channels")
     spec["freq"] = _num(spec["freq"])
+    spec["mode_read_only"] = tuple(spec["mode"].get("read_only", ()))
     spec["mode"] = _parse_choice(spec["mode"], f"{where} mode")
     unknown_modes = set(spec["mode"].values) - set(BANDWIDTH_HZ)
     if unknown_modes:
@@ -634,8 +693,8 @@ def parse_definition(raw: dict, path: Path | None = None) -> RadioDefinition:
             raise DefinitionError(f"{where}: skip needs the values skip and scan")
     if spec["tx"].get("scheme") not in ("absolute", "offset"):
         raise DefinitionError(f"{where}: tx.scheme must be absolute or offset")
-    if spec["tones"].get("scheme") not in ("code16", "flag_index", "single_tone"):
-        raise DefinitionError(f"{where}: tones.scheme must be code16, flag_index or single_tone")
+    if spec["tones"].get("scheme") not in ("code16", "flag_index", "type_index", "single_tone"):
+        raise DefinitionError(f"{where}: tones.scheme must be code16, flag_index, type_index or single_tone")
     if spec["tones"].get("dcs", "standard") not in DCS_LISTS:
         raise DefinitionError(f"{where}: tones.dcs must be one of {', '.join(DCS_LISTS)}")
     levels = tuple(PowerLevel(p["name"], float(p["watts"]), int(p["value"]))
@@ -655,7 +714,7 @@ def parse_definition(raw: dict, path: Path | None = None) -> RadioDefinition:
         chirp=raw.get("chirp", {}), notes=tuple(raw.get("notes", [])), sources=tuple(raw.get("sources", [])),
         path=path,
     )
-    last = max(t.offset + (definition.count - 1) * t.stride + 1 for t in tables.values())
+    last = max(t.end(definition.count) for t in tables.values())
     if last > definition.image_size:
         raise DefinitionError(f"{where}: channel tables run past the end of the image")
     return definition

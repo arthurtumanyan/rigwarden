@@ -39,7 +39,7 @@ Plug the radio directly into the computer. Through a USB hub the FT-70D was seen
 3. The plan was not made from the rig's latest backup.
 4. The operator does not type the code shown with the changes. The client asks through MCP elicitation; a client that cannot ask gets an error, and nothing is written. A wrong code or a decline discards the plan.
 
-The protocols add their own checks. Where single blocks can be read (UV-K5, UV-5R), only changed blocks are written, each is read first and must still match the backup, and bytes outside the writable area (settings, calibration) are never sent. The UV-K5 is read back after writing. The FT-70D takes a whole image, so its marker and checksum must be right.
+The protocols add their own checks. Where single blocks can be read (UV-K5, UV-5R, D878UVII), only changed blocks are written, each is read first and must still match the backup, and bytes outside the writable area (settings, calibration) are never sent. The UV-K5 and the D878UVII are read back after writing. The FT-70D takes a whole image, so its marker and checksum must be right.
 
 ## Radios
 
@@ -48,6 +48,7 @@ The protocols add their own checks. Where single blocks can be read (UV-K5, UV-5
 | quansheng-uv-k5 | Quansheng UV-K5 (stock firmware) | quansheng-k5 | 1-200 | Turn the radio on before plugging in the cable |
 | baofeng-uv-5r | Baofeng UV-5R | baofeng-uv5r | 0-127 | Plug in the cable, then turn the radio on |
 | yaesu-ft70d | Yaesu FT-70D | yaesu-clone | 1-900 | ADMS mode; the radio starts each transfer: BAND to send, MODE to receive |
+| anytone-d878uv2 | AnyTone AT-D878UVII | anytone | 1-4000 | FM channels in full; DMR channels renamed and retuned only; zones and scan lists read, never written |
 
 Each definition lists its notes and sources (`memory_radios`).
 
@@ -80,15 +81,17 @@ A definition is JSON with `"format": "rigwarden-radio/1"`. Offsets are bytes in 
 - `rx_ranges_hz`, `tx_ranges_hz`: where the radio receives and where it can transmit at all
 - `channels`:
   - `first`, `count`: memory numbers as the radio shows them
-  - `tables`: `record` and any other table, each `offset` and `stride`; stride 0 is one value for all channels
+  - `tables`: `record` and any other table, each `offset` and `stride`; stride 0 is one value for all channels; `bit_stride` makes a bitmap, one bit (or more) per channel
   - codecs: `num` = `at`, `size`, `type` (`uint` or `bcd`), `endian`, `unit_hz`, optional `steps_hz` to restore a step the unit cuts (6250 for frequencies kept in kHz); `bits` = `byte`, `shift`, `width`; both take `table` (default `record`)
   - `freq`: a num
-  - `tx`: `absolute` (`freq` num for the transmit frequency, all-FF means no transmit, `split_above_hz`) or `offset` (`offset` num, `duplex` bits, `values` for "", "+", "-", "split", optional `off` value whose offset equals the frequency, `zero_offset_is_simplex`)
-  - `mode`, `skip`: `fields` (named bits) and `values` (each value one combination or a list; the first is written, any is recognised). Modes: FM, NFM, AM, NAM, DN. Skip values: `skip` and `scan`
-  - `tones`: `code16` (16-bit tx/rx nums: values in `none` mean no tone, CTCSS as tenths of Hz from `ctcss_min`, DCS as list index + 1 with `reversed_add` for reversed), `flag_index` (code and type bits per direction, `types` for none, ctcss, dcs, dcs_reversed) or `single_tone` (one tone index, one DCS index, a `mode` bits field with a `modes` list of [tx, rx] kinds, and `polarity`); `dcs` picks `standard` or `standard+645`
+  - `tx`: `absolute` (`freq` num for the transmit frequency, all-FF means no transmit, `split_above_hz`) or `offset` (`offset` num, `duplex` bits, `values` for "", "+", "-", "split", optional `off` value whose offset equals the frequency or `inhibit` bits for a receive-only flag, `zero_offset_is_simplex`)
+  - `mode`, `skip`: `fields` (named bits) and `values` (each value one combination or a list; the first is written, any is recognised). Modes: FM, NFM, AM, NAM, DN, DMR; `mode.read_only` lists modes that are decoded and kept but never written to a new channel. Skip values: `skip` and `scan`
+  - `tones`: `code16` (16-bit tx/rx nums: values in `none` mean no tone, CTCSS as tenths of Hz from `ctcss_min`, DCS as list index + 1 with `reversed_add` for reversed), `flag_index` (code and type bits per direction, `types` for none, ctcss, dcs, dcs_reversed), `type_index` (type bits, a CTCSS index with `ctcss_index_offset` and a DCS num holding the octal code as binary, plus `inverted_add`, per direction; optional `squelch` bits set to `tone` or `carrier`) or `single_tone` (one tone index, one DCS index, a `mode` bits field with a `modes` list of [tx, rx] kinds, and `polarity`); `dcs` picks `standard` or `standard+645`
   - `name`: `table`, `at`, `length`, `pad`, optional `tail` and `tail_fill`, `charset`, `upper`, and `also` operations when the name changes
   - `power`: `bits` and `levels` (`name`, `watts`, `value`)
   - `derived`: bits that follow the frequency (`from_freq` [low, high, value] rows and a `default`)
   - `empty_when`: conditions (`bits` equals, `raw` bytes in a hex list, `num` in a list or equal to the channel index); any one means the slot is unused
   - `create`, `clear`: operations (`fill` a table entry, set `bits`) for a new channel and for clearing one
-  - `refuse_clear_if`: conditions with a `reason`, including `references` (a table of 16-bit slots pointing at channels, as banks are)
+  - `refuse_clear_if`: conditions with a `reason`, including `references` (slots pointing at channels, as banks, zones and scan lists hold; `groups` and `group_stride` for many lists)
+
+The `anytone` protocol takes `models` (as the radio identifies itself) and `segments`: each part of the radio's memory kept in the image, a plain block (`size`) or `count` items of `item_size` bytes (`per_bank` of them `bank_stride` apart), with `enabled_by` naming the bitmap segment that says which items exist, and `writable` for the segments a write may change.

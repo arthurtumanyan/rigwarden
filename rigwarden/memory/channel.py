@@ -30,7 +30,7 @@ DCS_CODES = (
 )
 
 DUPLEXES = ("", "+", "-", "split", "off")
-MODES = ("FM", "NFM", "AM", "NAM", "DN")
+MODES = ("FM", "NFM", "AM", "NAM", "DN", "DMR")
 
 _DCS = re.compile(r"^D(\d{3})([NR])$")
 

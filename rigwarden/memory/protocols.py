@@ -370,7 +370,161 @@ class YaesuClone(CloneProtocol):
         return {"blocks_written": len(self.blocks), "verified": False}
 
 
-PROTOCOLS = {cls.name: cls for cls in (QuanshengK5, BaofengUv5r, YaesuClone)}
+@dataclass(frozen=True)
+class Segment:
+    """A part of the radio's memory kept in the image.
+
+    A plain segment is ``size`` bytes at ``radio``. An item segment holds ``count``
+    items of ``item_size`` bytes, ``per_bank`` of them ``bank_stride`` apart; with
+    ``enabled_by`` only the items whose bit is set in that plain segment (a bitmap,
+    lowest bit first) are read."""
+    name: str
+    image: int
+    radio: int
+    size: int = 0
+    item_size: int = 0
+    count: int = 0
+    per_bank: int = 0
+    bank_stride: int = 0
+    enabled_by: str = ""
+    writable: bool = False
+
+    @property
+    def length(self) -> int:
+        return self.item_size * self.count if self.item_size else self.size
+
+    def radio_address(self, offset: int) -> int:
+        """Radio address of an image offset inside this segment."""
+        rel = offset - self.image
+        if not self.item_size:
+            return self.radio + rel
+        item, within = divmod(rel, self.item_size)
+        per_bank = self.per_bank or self.count
+        return self.radio + (item // per_bank) * self.bank_stride + (item % per_bank) * self.item_size + within
+
+
+class Anytone(CloneProtocol):
+    """AnyTone DMR radios (AT-D878UV family): program mode, then 16-byte reads and writes
+    anywhere in a large, sparse memory."""
+
+    name = "anytone"
+    random_access = True
+    default_baud = 115200
+    BLOCK = 16
+
+    def __init__(self, params: dict, image_size: int, sleep=time.sleep):
+        super().__init__(params, image_size, sleep)
+        self.models = tuple(params["models"])
+        self.segments = [Segment(**raw) for raw in params["segments"]]
+        names = {seg.name: seg for seg in self.segments}
+        for seg in self.segments:
+            if seg.image + seg.length > image_size:
+                raise ProtocolError(f"segment {seg.name} runs past the end of the image")
+            if seg.enabled_by and (seg.enabled_by not in names or names[seg.enabled_by].item_size):
+                raise ProtocolError(f"segment {seg.name}: enabled_by must name a plain segment")
+            if seg.item_size % self.BLOCK or seg.image % self.BLOCK or seg.length % self.BLOCK:
+                raise ProtocolError(f"segment {seg.name} is not aligned to {self.BLOCK} bytes")
+        self._by_name = names
+
+    def _exchange(self, port, data: bytes, count: int, what: str) -> bytes:
+        port.write(data)
+        return _read_exact(port, count, what)
+
+    def _enter(self, port) -> dict:
+        if self._exchange(port, b"PROGRAM", 3, "program mode") != b"QX\x06":
+            raise ProtocolError("the radio did not enter program mode")
+        reply = self._exchange(port, b"\x02", 16, "identification")
+        if reply[:1] != b"I" or reply[15] != 0x06:
+            raise ProtocolError("unexpected identification")
+        info = {"model": reply[1:8].rstrip(b"\x00 ").decode("latin-1"),
+                "version": reply[9:15].rstrip(b"\x00 ").decode("latin-1")}
+        if info["model"] not in self.models:
+            self._leave(port)
+            raise ProtocolError(f"the radio says it is {info['model']}, not {' or '.join(self.models)}")
+        return info
+
+    def _leave(self, port) -> None:
+        port.write(b"END")
+        port.read(1)
+
+    def read_block(self, port, addr: int) -> bytes:
+        reply = self._exchange(port, b"R" + addr.to_bytes(4, "big") + bytes([self.BLOCK]), 24, f"read of {addr:#010x}")
+        if (reply[:1] != b"W" or int.from_bytes(reply[1:5], "big") != addr or reply[5] != self.BLOCK
+                or sum(reply[1:22]) & 0xFF != reply[22] or reply[23] != 0x06):
+            raise ProtocolError(f"bad answer to the read of {addr:#010x}")
+        return reply[6:22]
+
+    def write_block(self, port, addr: int, data: bytes) -> None:
+        frame = b"W" + addr.to_bytes(4, "big") + bytes([self.BLOCK]) + data
+        if self._exchange(port, frame + bytes([sum(frame[1:]) & 0xFF, 0x06]), 1, f"write of {addr:#010x}") != b"\x06":
+            raise ProtocolError(f"the radio did not accept the block at {addr:#010x}")
+
+    def _blocks(self, image: bytes | bytearray, seg: Segment):
+        """Image offsets of the blocks of a segment that are in use."""
+        if not seg.item_size or not seg.enabled_by:
+            return range(seg.image, seg.image + seg.length, self.BLOCK)
+        bitmap = self._by_name[seg.enabled_by]
+        offsets = []
+        for item in range(seg.count):
+            if image[bitmap.image + item // 8] >> (item % 8) & 1:
+                start = seg.image + item * seg.item_size
+                offsets.extend(range(start, start + seg.item_size, self.BLOCK))
+        return offsets
+
+    def _segment_of(self, offset: int) -> Segment | None:
+        for seg in self.segments:
+            if seg.image <= offset < seg.image + seg.length:
+                return seg
+        return None
+
+    def download(self, port) -> Download:
+        port.timeout = self.timeout
+        info = self._enter(port)
+        image = bytearray(b"\xff" * self.image_size)
+        try:
+            for seg in sorted(self.segments, key=lambda s: bool(s.enabled_by)):
+                for off in self._blocks(image, seg):
+                    image[off:off + self.BLOCK] = self.read_block(port, seg.radio_address(off))
+        finally:
+            self._leave(port)
+        return Download(bytes(image), info)
+
+    def upload(self, port, base: bytes, image: bytes, info: dict) -> dict:
+        port.timeout = self.timeout
+        changed = [off for off in range(0, self.image_size, self.BLOCK)
+                   if base[off:off + self.BLOCK] != image[off:off + self.BLOCK]]
+        for off in changed:
+            seg = self._segment_of(off)
+            if seg is None or not seg.writable:
+                raise ProtocolError(f"the edit changes image offset {off:#08x}, outside the writable "
+                                    "segments; nothing was written")
+        read_in_base = {off for seg in self.segments for off in self._blocks(base, seg)}
+        found = self._enter(port)
+        try:
+            backup = {key: info.get(key) for key in found}
+            if found != backup:
+                raise ProtocolError(f"the radio reports {found['model']} {found['version']} but the backup came "
+                                    f"from {backup['model']} {backup['version']}; take a new backup")
+            for off in changed:
+                if off in read_in_base:
+                    seg = self._segment_of(off)
+                    if self.read_block(port, seg.radio_address(off)) != base[off:off + self.BLOCK]:
+                        raise ProtocolError(f"the radio's memory at {seg.radio_address(off):#010x} no longer "
+                                            "matches the backup; take a new backup; nothing was written")
+            for off in changed:
+                self.write_block(port, self._segment_of(off).radio_address(off), image[off:off + self.BLOCK])
+            mismatched = [off for off in changed
+                          if self.read_block(port, self._segment_of(off).radio_address(off))
+                          != image[off:off + self.BLOCK]]
+        finally:
+            self._leave(port)
+        if mismatched:
+            raise ProtocolError("read-back differs after writing at "
+                                + ", ".join(f"{self._segment_of(o).radio_address(o):#010x}" for o in mismatched))
+        return {"blocks_written": len(changed), "verified": True}
+
+
+PROTOCOLS = {cls.name: cls for cls in (QuanshengK5, BaofengUv5r, YaesuClone, Anytone)}
 
 
 def protocol_for(params: dict, image_size: int, sleep=time.sleep):
