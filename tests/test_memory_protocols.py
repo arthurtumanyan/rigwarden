@@ -181,3 +181,23 @@ def test_radio_read_command(tmp_path, capsys):
                       open_port=lambda path, baud, timeout: Silent()) == 1
     assert "nothing received" in capsys.readouterr().err
     assert radio_read("no-such-radio", "/dev/x", out) == 2
+
+
+def test_radio_read_takes_a_bad_checksum_once_more(tmp_path, capsys):
+    good = blank(FT70)
+    FT70.apply(good, 1, Channel(1, 145_500_000, "HOME", power="High"))
+    FT70.apply_checksums(good)
+    bad = bytearray(good)
+    bad[0x100] ^= 0xFF                      # a byte lost in transfer
+    assert not FT70.checksums_ok(bytes(bad))
+    out = tmp_path / "ft70d.img"
+    ports = iter([FakeFt70(bytes(bad), sending=True), FakeFt70(bytes(good), sending=True)])
+    assert radio_read("yaesu-ft70d", "/dev/ttyACM0", out, open_port=lambda *a: next(ports)) == 0
+    assert strip_chirp_metadata(out.read_bytes()) == bytes(good)
+    captured = capsys.readouterr()
+    assert "reading it again" in captured.err and captured.out.count("press BAND") == 2
+
+    out2 = tmp_path / "bad.img"
+    ports = iter([FakeFt70(bytes(bad), sending=True), FakeFt70(bytes(bad), sending=True)])
+    assert radio_read("yaesu-ft70d", "/dev/ttyACM0", out2, open_port=lambda *a: next(ports)) == 1
+    assert "fails its checksum on 2 reads" in capsys.readouterr().err and not out2.exists()

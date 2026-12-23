@@ -16,7 +16,7 @@ Do these with the FTdx-3000 transmit path made impossible first: PTT line discon
 11. **Backups:** for each handheld on its cable, first `python -m rigwarden radio-read <radio> <port> <file>.img`, then `memory_backup` twice; both give the same image id. `memory_channels` matches the channels on the radio's display, and `memory_export` as img opens in CHIRP with the same channels.
 12. **UV-K5 write:** with `memory.write` true, plan one change on an unused channel and confirm the code; the answer says verified and the radio restarts. The channel shows on the radio, and a new backup compared with `memory_diff` differs only there. Record the firmware version.
 13. **UV-5R write:** the same, then turn the radio off and on, back up and compare; menu settings unchanged. Record the identification bytes and firmware version from `memory_backup`.
-14. **FT-70D write:** ADMS mode, press MODE until -WAIT-, then confirm the write; back up (press BAND) and compare. Banks and the priority channel unchanged; a plan that clears a bank member is refused.
+14. **FT-70D write:** ADMS mode with the radio plugged directly into the computer, press MODE until -WAIT-, then confirm the write; `memory_verify` with the written image (press BAND) reports matches true. Banks and the priority channel unchanged; a plan that clears a bank member is refused.
 15. **Refusals:** a plan with a channel transmitting outside the licence profile is blocked; declining the confirmation or typing a wrong code writes nothing.
 
 Save the output of each step under `evidence/` with the date.

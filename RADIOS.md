@@ -11,18 +11,23 @@ Handhelds without CAT usually have a programming cable that reads and writes the
 | memory_channels | Used channels of an image |
 | memory_plan | Edits on the latest backup: changes, clears or CHIRP CSV rows; nothing is sent |
 | memory_write | Write a plan after the operator confirms it |
+| memory_verify | Read the radio back after a write and compare it byte for byte with the written image |
 | memory_diff | Channel differences between two images |
 | memory_export | An image as a CHIRP .img file on the host, or as CHIRP CSV text |
 
-A normal session: `memory_backup`, `memory_channels`, `memory_plan`, `memory_write`, then `memory_backup` again and `memory_diff` against the written image.
+A normal session: `memory_backup`, `memory_channels`, `memory_plan`, `memory_write`, then `memory_verify` with the written image. Radios that do not confirm the data they receive (the FT-70D) report `verified: false` from `memory_write`; only `memory_verify` shows what they hold.
 
-Without the server, `python -m rigwarden radio-read yaesu-ft70d /dev/ttyACM0 ft70d.img` reads a radio into a CHIRP .img file and lists its channels. It only reads. On Linux the FT-70D in ADMS mode shows up as a USB serial port (ttyACM); the user needs to be in the `dialout` group.
+Without the server, `python -m rigwarden radio-read yaesu-ft70d /dev/serial/by-id/usb-26aa_001b_000000000000-if00 ft70d.img` reads a radio into a CHIRP .img file and lists its channels. It only reads. A read that fails its checksum is taken once more (press BAND again on the FT-70D) before the command gives up.
+
+On Linux the FT-70D in ADMS mode shows up as a USB serial port (USB id 26aa:001b, driver cdc_acm, a ttyACM device); out of ADMS mode it shows up as 26aa:0001 with no serial port. The user needs to be in the `dialout` group. Name the port by its `/dev/serial/by-id/` path rather than ttyACM0: other radios on the same computer (an AnyTone, for one) also get ttyACM numbers, and the numbers change with the order of plugging in.
+
+Plug the radio directly into the computer. Through a USB hub the FT-70D was seen to receive nothing or to drop off the bus when BAND was pressed; on a port of the computer itself the same radio and cable read and wrote correctly.
 
 ## Station config
 
 ```json
 {"id": "ht", "name": "FT-70D", "known_radio": "yaesu-ft70d",
- "memory": {"radio": "yaesu-ft70d", "port": "/dev/ttyUSB1", "write": false}}
+ "memory": {"radio": "yaesu-ft70d", "port": "/dev/serial/by-id/usb-26aa_001b_000000000000-if00", "write": false}}
 ```
 
 `radio` names a definition, `port` the cable's serial port, and `write` stays false until you want writes to that radio. `radio_dir` at the top level adds a folder of your own definitions; one with the same id as a built-in replaces it. Install pyserial with `pip install 'rigwarden[radio]'`.

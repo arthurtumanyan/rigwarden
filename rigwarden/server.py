@@ -444,6 +444,15 @@ def build_server(station: Station) -> MCPServer:
 
     @server.tool()
     @audited
+    def memory_verify(rig_id: str, image_id: str) -> dict:
+        """Check a write: read the radio's memory again (a new backup) and compare it byte for byte
+        with the image that was written. matches is true only when the two are identical; changes
+        lists any channel that differs. Yaesu radios start the transfer themselves, as for
+        memory_backup."""
+        return station.programmer.verify(rig_id, image_id)
+
+    @server.tool()
+    @audited
     def memory_export(image_id: str, format: str = "img") -> dict:
         """Export an image as a CHIRP .img file on the host (format img) or as CHIRP CSV text
         (format csv)."""

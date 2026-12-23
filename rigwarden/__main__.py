@@ -133,6 +133,9 @@ def print_channels(definition, image: bytes) -> None:
         print(f"{problem['number']:>4} cannot be read: {problem['problem']}")
 
 
+READ_ATTEMPTS = 2  # a read that fails its checksum is taken once more before giving up
+
+
 def radio_read(radio: str, port_name: str, output: Path, open_port=open_serial) -> int:
     try:
         if radio.endswith(".json"):
@@ -146,19 +149,26 @@ def radio_read(radio: str, port_name: str, output: Path, open_port=open_serial) 
                 return 2
             definition = builtin[radio]
         protocol = protocol_for(definition.protocol, definition.image_size)
-        if not protocol.random_access:
-            print("waiting for the radio: start sending on it now (on the FT-70D, press BAND in ADMS mode)")
-        port = open_port(port_name, protocol.baud, protocol.timeout)
-        try:
-            result = protocol.download(port)
-        finally:
-            port.close()
-        definition.check_image(result.image)
+        for attempt in range(1, READ_ATTEMPTS + 1):
+            if not protocol.random_access:
+                print("waiting for the radio: start sending on it now (on the FT-70D, press BAND in ADMS mode)",
+                      flush=True)
+            port = open_port(port_name, protocol.baud, protocol.timeout)
+            try:
+                result = protocol.download(port)
+            finally:
+                port.close()
+            definition.check_image(result.image)
+            if not definition.checksums or definition.checksums_ok(result.image):
+                break
+            if attempt == READ_ATTEMPTS:
+                print(f"rigwarden: the image fails its checksum on {READ_ATTEMPTS} reads; nothing was saved",
+                      file=sys.stderr)
+                return 1
+            print("rigwarden: the image fails its checksum (a transfer error); reading it again",
+                  file=sys.stderr, flush=True)
     except (OSError, json.JSONDecodeError, DefinitionError, ProtocolError) as exc:
         print(f"rigwarden: {exc}", file=sys.stderr)
-        return 1
-    if definition.checksums and not definition.checksums_ok(result.image):
-        print("rigwarden: the image fails its checksum; read it again", file=sys.stderr)
         return 1
     output.write_bytes(chirp_file(result.image, definition.chirp, result.info))
     print_channels(definition, result.image)

@@ -283,9 +283,24 @@ class Programmer:
         self.store.record("write", plan.rig, plan.image, base=plan.base)
         result.update(image=plan.image, changes=len(plan.changes))
         if not result["verified"]:
-            result["next"] = ("take a new backup and compare it with this image (memory_diff) to check "
-                              "what the radio holds")
+            result["next"] = ("the radio did not confirm the data; read it back with memory_verify "
+                              "(Yaesu: put the radio in clone mode and start sending on it)")
         return result
+
+    def verify(self, rig_id: str, image_id: str) -> dict:
+        """Read the radio back and compare what it holds with an image written to it."""
+        expected, meta, definition = self._image(image_id)
+        link = self._link(rig_id)
+        if meta.get("rig") not in (None, rig_id) or meta["radio"] != link.radio:
+            raise ProgrammingError(f"image {image_id} was not made for {rig_id}")
+        backup = self.backup(rig_id)
+        held, _, _ = self._image(backup["image"])
+        differing = sum(1 for x, y in zip(expected, held) if x != y) + abs(len(expected) - len(held))
+        changes = _diff(definition, expected, held)
+        matches = differing == 0
+        self.store.record("verify", rig_id, backup["image"], expected=image_id, matches=matches)
+        return {"image": image_id, "backup": backup["image"], "matches": matches,
+                "differing_bytes": differing, "changes": changes}
 
     def export(self, image_id: str, fmt: str) -> dict:
         image, _, definition = self._image(image_id)

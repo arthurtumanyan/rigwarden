@@ -205,3 +205,39 @@ def test_config_checks(tmp_path):
     config = load_config(write_config(tmp_path, rigs=[{"id": "x", "memory": {"radio": "nope", "port": "/dev/x"}}]))
     with pytest.raises(DefinitionError, match="no radio definition"):
         Station(config, WsjtxListener("127.0.0.1", 0))
+
+
+def test_ft70_write_then_verify(tmp_path):
+    image = blank(FT70)
+    FT70.apply(image, 1, Channel(1, 145_500_000, "RPT", "-", 600_000, power="High"))
+    FT70.apply_checksums(image)
+    ports = {"/dev/ft70": FakeFt70(bytes(image), sending=True)}
+    rigs = [{"id": "ft70", "known_radio": "yaesu-ft70d",
+             "memory": {"radio": "yaesu-ft70d", "port": "/dev/ft70", "write": True}}]
+    station = Station(load_config(write_config(tmp_path, rigs=rigs)), WsjtxListener("127.0.0.1", 0),
+                      open_port=lambda path, baud, timeout: ports[path])
+    server = build_server(station)
+    ok(server, "memory_backup", {"rig_id": "ft70"})
+    plan = ok(server, "memory_plan", {"rig_id": "ft70", "changes": [
+        {"number": 900, "freq_hz": 162_550_000, "name": "TEST"}]})
+    assert plan["writable"], plan["problems"]
+    assert [c["number"] for c in plan["changes"]] == [900]
+    receiver = FakeFt70(bytes(image), sending=False)
+    ports["/dev/ft70"] = receiver
+    error, result, _ = run(server, "memory_write", {"plan_id": plan["id"]}, type_code)
+    assert not error, result
+    assert result["verified"] is False and "memory_verify" in result["next"]
+
+    ports["/dev/ft70"] = FakeFt70(bytes(receiver.received), sending=True)
+    checked = ok(server, "memory_verify", {"rig_id": "ft70", "image_id": result["image"]})
+    assert checked["matches"] is True and checked["differing_bytes"] == 0 and checked["changes"] == []
+
+    held = bytearray(receiver.received)
+    FT70.apply(held, 900, None)                # the channel did not arrive
+    FT70.apply_checksums(held)
+    ports["/dev/ft70"] = FakeFt70(bytes(held), sending=True)
+    checked = ok(server, "memory_verify", {"rig_id": "ft70", "image_id": result["image"]})
+    assert checked["matches"] is False and [c["number"] for c in checked["changes"]] == [900]
+
+    error, reason, _ = run(server, "memory_verify", {"rig_id": "k5", "image_id": result["image"]})
+    assert error and "no programming cable" in reason
