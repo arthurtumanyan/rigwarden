@@ -1,0 +1,504 @@
+{
+ "format": "rigwarden-radio/1",
+ "id": "yaesu-ft70d",
+ "vendor": "Yaesu",
+ "model": "FT-70D",
+ "notes": [
+  "Memories 1-900. Skip search, PMS and home channels, banks and settings are kept as read.",
+  "The radio starts each transfer: put it in ADMS mode (hold AMS and power while clipping the battery on), then press BAND to send or MODE to receive.",
+  "A memory that is in a bank or is the priority channel is not cleared; take it out on the radio first.",
+  "AMS memories show their current mode; changing the mode writes a fixed mode."
+ ],
+ "sources": [
+  "CHIRP driver chirp/drivers/ft70.py and yaesu_clone.py (read for the protocol and memory map; no code copied)"
+ ],
+ "chirp": {
+  "vendor": "Yaesu",
+  "model": "FT-70D",
+  "rclass": "FT70Radio"
+ },
+ "protocol": {
+  "name": "yaesu-clone",
+  "baud": 38400,
+  "blocks": [
+   10,
+   65217
+  ],
+  "chunk": 32,
+  "chunk_delay_s": 0.03,
+  "start_timeout_s": 60
+ },
+ "image": {
+  "size": 65227,
+  "magic": [
+   {
+    "at": 0,
+    "hex": "4148353147"
+   }
+  ],
+  "checksums": [
+   {
+    "start": 0,
+    "stop": 65225,
+    "at": 65226
+   }
+  ]
+ },
+ "rx_ranges_hz": [
+  [
+   500000,
+   999900000
+  ]
+ ],
+ "tx_ranges_hz": [
+  [
+   144000000,
+   148000000
+  ],
+  [
+   430000000,
+   450000000
+  ]
+ ],
+ "channels": {
+  "first": 1,
+  "count": 900,
+  "tables": {
+   "record": {
+    "offset": 11594,
+    "stride": 32
+   },
+   "flag": {
+    "offset": 10250,
+    "stride": 1
+   },
+   "priority": {
+    "offset": 1484,
+    "stride": 0
+   }
+  },
+  "empty_when": [
+   {
+    "bits": {
+     "table": "flag",
+     "byte": 0,
+     "shift": 0,
+     "width": 2
+    },
+    "equals": 0
+   },
+   {
+    "bits": {
+     "table": "flag",
+     "byte": 0,
+     "shift": 0,
+     "width": 2
+    },
+    "equals": 1
+   },
+   {
+    "bits": {
+     "table": "flag",
+     "byte": 0,
+     "shift": 0,
+     "width": 2
+    },
+    "equals": 2
+   }
+  ],
+  "create": [
+   {
+    "fill": 0,
+    "table": "record",
+    "size": 32
+   },
+   {
+    "bits": {
+     "byte": 0,
+     "shift": 0,
+     "width": 4
+    },
+    "value": 5
+   },
+   {
+    "bits": {
+     "byte": 29,
+     "shift": 0,
+     "width": 5
+    },
+    "value": 13
+   },
+   {
+    "bits": {
+     "byte": 0,
+     "shift": 7
+    },
+    "value": 1
+   },
+   {
+    "bits": {
+     "table": "flag",
+     "byte": 0,
+     "shift": 0,
+     "width": 2
+    },
+    "value": 3
+   }
+  ],
+  "clear": [
+   {
+    "bits": {
+     "table": "flag",
+     "byte": 0,
+     "shift": 0,
+     "width": 2
+    },
+    "value": 0
+   }
+  ],
+  "refuse_clear_if": [
+   {
+    "references": {
+     "offset": 5450,
+     "count": 2400,
+     "size": 2,
+     "endian": "big",
+     "free": 65535,
+     "type_mask": 30720,
+     "mask": 2047
+    },
+    "reason": "it is in a bank; take it out of the bank on the radio first"
+   },
+   {
+    "num": {
+     "table": "priority",
+     "at": 0,
+     "size": 2,
+     "endian": "big"
+    },
+    "equals_index": true,
+    "reason": "it is the priority channel; choose another one on the radio first"
+   }
+  ],
+  "freq": {
+   "at": 2,
+   "size": 3,
+   "type": "bcd",
+   "endian": "big",
+   "unit_hz": 1000,
+   "steps_hz": [
+    6250
+   ]
+  },
+  "tx": {
+   "scheme": "offset",
+   "offset": {
+    "at": 24,
+    "size": 3,
+    "type": "bcd",
+    "endian": "big",
+    "unit_hz": 1000,
+    "steps_hz": [
+     6250
+    ]
+   },
+   "duplex": {
+    "byte": 1,
+    "shift": 4,
+    "width": 2
+   },
+   "values": {
+    "": 0,
+    "-": 1,
+    "+": 2,
+    "split": 3
+   }
+  },
+  "mode": {
+   "fields": {
+    "mode": {
+     "byte": 1,
+     "shift": 6,
+     "width": 2
+    },
+    "deviation": {
+     "byte": 0,
+     "shift": 5
+    },
+    "digmode": {
+     "byte": 5,
+     "shift": 4,
+     "width": 2
+    },
+    "ams": {
+     "byte": 30,
+     "shift": 6,
+     "width": 2
+    }
+   },
+   "values": {
+    "FM": [
+     {
+      "mode": 0,
+      "deviation": 0,
+      "digmode": 0
+     },
+     {
+      "digmode": 1,
+      "ams": 2,
+      "mode": 0,
+      "deviation": 0
+     },
+     {
+      "digmode": 1,
+      "ams": 3,
+      "mode": 0,
+      "deviation": 0
+     }
+    ],
+    "NFM": [
+     {
+      "mode": 0,
+      "deviation": 1,
+      "digmode": 0
+     },
+     {
+      "digmode": 1,
+      "ams": 2,
+      "mode": 0,
+      "deviation": 1
+     },
+     {
+      "digmode": 1,
+      "ams": 3,
+      "mode": 0,
+      "deviation": 1
+     }
+    ],
+    "AM": [
+     {
+      "mode": 1,
+      "deviation": 0,
+      "digmode": 0
+     },
+     {
+      "mode": 1,
+      "digmode": 0
+     },
+     {
+      "digmode": 1,
+      "ams": 2,
+      "mode": 1
+     },
+     {
+      "digmode": 1,
+      "ams": 3,
+      "mode": 1
+     }
+    ],
+    "DN": [
+     {
+      "digmode": 2,
+      "deviation": 0
+     },
+     {
+      "digmode": 2
+     },
+     {
+      "digmode": 3
+     },
+     {
+      "digmode": 1,
+      "ams": 0
+     },
+     {
+      "digmode": 1,
+      "ams": 1
+     }
+    ]
+   }
+  },
+  "tones": {
+   "scheme": "single_tone",
+   "dcs": "standard",
+   "tone": {
+    "byte": 27,
+    "shift": 0,
+    "width": 6
+   },
+   "dcs_code": {
+    "byte": 28,
+    "shift": 0,
+    "width": 7
+   },
+   "mode": {
+    "byte": 5,
+    "shift": 0,
+    "width": 4
+   },
+   "modes": [
+    [
+     "",
+     ""
+    ],
+    [
+     "ctcss",
+     ""
+    ],
+    [
+     "ctcss",
+     "ctcss"
+    ],
+    [
+     "dcs",
+     "dcs"
+    ],
+    null,
+    null,
+    null,
+    null,
+    null,
+    [
+     "dcs",
+     ""
+    ],
+    [
+     "ctcss",
+     "dcs"
+    ],
+    [
+     "dcs",
+     "ctcss"
+    ]
+   ],
+   "polarity": {
+    "bits": {
+     "byte": 29,
+     "shift": 5,
+     "width": 3
+    },
+    "values": [
+     [
+      "N",
+      "N"
+     ],
+     [
+      "N",
+      "R"
+     ],
+     null,
+     [
+      "R",
+      "N"
+     ],
+     [
+      "R",
+      "R"
+     ],
+     null
+    ]
+   }
+  },
+  "name": {
+   "table": "record",
+   "at": 8,
+   "length": 6,
+   "pad": 255,
+   "tail": 10,
+   "tail_fill": 255,
+   "charset": "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ .,:;*#_-/&()@!?^",
+   "upper": true,
+   "also": [
+    {
+     "bits": {
+      "byte": 6,
+      "width": 8
+     },
+     "value": 0
+    },
+    {
+     "bits": {
+      "byte": 7,
+      "width": 8
+     },
+     "value": 0
+    }
+   ]
+  },
+  "power": {
+   "bits": {
+    "byte": 5,
+    "shift": 6,
+    "width": 2
+   },
+   "levels": [
+    {
+     "name": "High",
+     "watts": 5.0,
+     "value": 3
+    },
+    {
+     "name": "Mid",
+     "watts": 2.0,
+     "value": 2
+    },
+    {
+     "name": "Low",
+     "watts": 0.5,
+     "value": 1
+    }
+   ]
+  },
+  "skip": {
+   "fields": {
+    "skip": {
+     "table": "flag",
+     "byte": 0,
+     "shift": 2
+    },
+    "pskip": {
+     "table": "flag",
+     "byte": 0,
+     "shift": 3
+    }
+   },
+   "values": {
+    "skip": {
+     "skip": 1,
+     "pskip": 0
+    },
+    "scan": [
+     {
+      "skip": 0,
+      "pskip": 0
+     },
+     {
+      "pskip": 1
+     }
+    ]
+   }
+  },
+  "derived": [
+   {
+    "bits": {
+     "table": "flag",
+     "byte": 0,
+     "shift": 7
+    },
+    "default": 1,
+    "from_freq": [
+     [
+      30000000,
+      88000000,
+      0
+     ],
+     [
+      108000000,
+      580000000,
+      0
+     ]
+    ]
+   }
+  ]
+ }
+}

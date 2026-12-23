@@ -1,0 +1,348 @@
+{
+ "format": "rigwarden-radio/1",
+ "id": "quansheng-uv-k5",
+ "vendor": "Quansheng",
+ "model": "UV-K5",
+ "notes": [
+  "Stock firmware only; the protocol refuses firmware it does not know.",
+  "The 14 VFO slots after channel 200, settings and calibration are never written.",
+  "Programming cable on the K-type speaker-microphone jack; turn the radio on before plugging the cable in."
+ ],
+ "sources": [
+  "CHIRP driver chirp/drivers/uvk5.py (read for the protocol and memory map; no code copied)"
+ ],
+ "chirp": {
+  "vendor": "Quansheng",
+  "model": "UV-K5",
+  "rclass": "UVK5Radio",
+  "firmware_key": "uvk5_firmware"
+ },
+ "protocol": {
+  "name": "quansheng-k5",
+  "baud": 38400,
+  "block": 128,
+  "write_limit": 7424,
+  "firmware_prefixes": [
+   "k5_2.01.",
+   "app_2.01.",
+   "2.01.",
+   "3.00.",
+   "4.00.",
+   "k5_4.00.",
+   "5.00.",
+   "7.00.",
+   "7.01.",
+   "1o11",
+   "1.02."
+  ]
+ },
+ "image": {
+  "size": 8192
+ },
+ "rx_ranges_hz": [
+  [
+   18000000,
+   76000000
+  ],
+  [
+   108000000,
+   1300000000
+  ]
+ ],
+ "tx_ranges_hz": [
+  [
+   18000000,
+   76000000
+  ],
+  [
+   108000000,
+   1300000000
+  ]
+ ],
+ "channels": {
+  "first": 1,
+  "count": 200,
+  "tables": {
+   "record": {
+    "offset": 0,
+    "stride": 16
+   },
+   "attr": {
+    "offset": 3424,
+    "stride": 1
+   },
+   "name": {
+    "offset": 3920,
+    "stride": 16
+   }
+  },
+  "empty_when": [
+   {
+    "raw": {
+     "at": 0,
+     "size": 4
+    },
+    "in": [
+     "00000000",
+     "ffffffff"
+    ]
+   },
+   {
+    "bits": {
+     "table": "attr",
+     "byte": 0,
+     "shift": 3
+    },
+    "equals": 1
+   }
+  ],
+  "create": [
+   {
+    "fill": 0,
+    "table": "record",
+    "size": 16
+   },
+   {
+    "bits": {
+     "table": "attr",
+     "byte": 0,
+     "shift": 3
+    },
+    "value": 0
+   },
+   {
+    "bits": {
+     "table": "attr",
+     "byte": 0,
+     "shift": 4,
+     "width": 2
+    },
+    "value": 0
+   }
+  ],
+  "clear": [
+   {
+    "fill": 255,
+    "table": "record",
+    "size": 16
+   },
+   {
+    "fill": 255,
+    "table": "name",
+    "size": 16
+   },
+   {
+    "bits": {
+     "table": "attr",
+     "byte": 0,
+     "width": 8
+    },
+    "value": 15
+   }
+  ],
+  "freq": {
+   "at": 0,
+   "size": 4,
+   "type": "uint",
+   "endian": "little",
+   "unit_hz": 10
+  },
+  "tx": {
+   "scheme": "offset",
+   "offset": {
+    "at": 4,
+    "size": 4,
+    "type": "uint",
+    "endian": "little",
+    "unit_hz": 10
+   },
+   "duplex": {
+    "byte": 11,
+    "shift": 0,
+    "width": 2
+   },
+   "values": {
+    "": 0,
+    "+": 1,
+    "-": 2
+   },
+   "off": {
+    "value": 2
+   },
+   "zero_offset_is_simplex": true
+  },
+  "mode": {
+   "fields": {
+    "am": {
+     "byte": 11,
+     "shift": 4
+    },
+    "narrow": {
+     "byte": 12,
+     "shift": 1
+    }
+   },
+   "values": {
+    "FM": {
+     "am": 0,
+     "narrow": 0
+    },
+    "NFM": {
+     "am": 0,
+     "narrow": 1
+    },
+    "AM": {
+     "am": 1,
+     "narrow": 0
+    },
+    "NAM": {
+     "am": 1,
+     "narrow": 1
+    }
+   }
+  },
+  "tones": {
+   "scheme": "flag_index",
+   "dcs": "standard",
+   "tx_code": {
+    "byte": 9,
+    "width": 8
+   },
+   "rx_code": {
+    "byte": 8,
+    "width": 8
+   },
+   "tx_type": {
+    "byte": 10,
+    "shift": 4,
+    "width": 4
+   },
+   "rx_type": {
+    "byte": 10,
+    "shift": 0,
+    "width": 4
+   },
+   "types": {
+    "none": 0,
+    "ctcss": 1,
+    "dcs": 2,
+    "dcs_reversed": 3
+   }
+  },
+  "name": {
+   "table": "name",
+   "at": 0,
+   "length": 10,
+   "pad": 32,
+   "tail": 6,
+   "tail_fill": 0,
+   "charset": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+  },
+  "power": {
+   "bits": {
+    "byte": 12,
+    "shift": 2,
+    "width": 2
+   },
+   "levels": [
+    {
+     "name": "Low",
+     "watts": 1.5,
+     "value": 0
+    },
+    {
+     "name": "Mid",
+     "watts": 3.0,
+     "value": 1
+    },
+    {
+     "name": "High",
+     "watts": 5.0,
+     "value": 2
+    }
+   ]
+  },
+  "skip": {
+   "fields": {
+    "list1": {
+     "table": "attr",
+     "byte": 0,
+     "shift": 7
+    },
+    "list2": {
+     "table": "attr",
+     "byte": 0,
+     "shift": 6
+    }
+   },
+   "values": {
+    "skip": {
+     "list1": 0,
+     "list2": 0
+    },
+    "scan": [
+     {
+      "list1": 1,
+      "list2": 0
+     },
+     {
+      "list1": 0,
+      "list2": 1
+     },
+     {
+      "list1": 1,
+      "list2": 1
+     }
+    ]
+   }
+  },
+  "derived": [
+   {
+    "bits": {
+     "table": "attr",
+     "byte": 0,
+     "shift": 0,
+     "width": 3
+    },
+    "default": 1,
+    "from_freq": [
+     [
+      50000000,
+      76000000,
+      0
+     ],
+     [
+      108000000,
+      136999990,
+      1
+     ],
+     [
+      137000000,
+      173999990,
+      2
+     ],
+     [
+      174000000,
+      349999990,
+      3
+     ],
+     [
+      350000000,
+      399999990,
+      4
+     ],
+     [
+      400000000,
+      469999990,
+      5
+     ],
+     [
+      470000000,
+      1300000000,
+      6
+     ]
+    ]
+   }
+  ]
+ }
+}

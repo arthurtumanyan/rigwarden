@@ -1,0 +1,358 @@
+"""Backup, edit plans and confirmed writes for radios on a programming cable.
+
+A write goes through four gates, all on the station host:
+
+1. the rig's ``memory.write`` is true in the station config;
+2. the plan has no problems: every channel it adds or changes fits the radio, and
+   every one that can transmit does so inside the licence profile (or outside the
+   radio's own transmit ranges, where the radio cannot key at all);
+3. the plan was made from the rig's latest backup;
+4. the operator confirms that one write, through the client, by typing the code
+   shown with the changes.
+
+The protocol then adds its own checks (see ``protocols``).
+"""
+
+from __future__ import annotations
+
+import secrets
+import threading
+import time
+from dataclasses import asdict, dataclass, replace
+
+from ..licence import Profile
+from ..licence import check_transmission as licence_check
+from .channel import Channel, ChannelError, channel_from_dict, from_chirp_csv, normalise, to_chirp_csv
+from .definition import BANDWIDTH_HZ, DefinitionError, RadioDefinition
+from .protocols import ProtocolError, open_serial, protocol_for
+from .store import ImageStore, StoreError
+
+PLAN_TTL_S = 3600
+
+
+class ProgrammingError(ValueError):
+    """A memory request that cannot be carried out; the message says why."""
+
+
+@dataclass
+class Plan:
+    id: str
+    rig: str
+    radio: str
+    base: str
+    image: str
+    code: str
+    changes: list[dict]
+    problems: list[str]
+    warnings: list[str]
+    created: float
+
+    def summary(self) -> dict:
+        data = asdict(self)
+        data.pop("code")
+        data["writable"] = not self.problems
+        return data
+
+
+def tx_verdict(ch: Channel, definition: RadioDefinition, profile: Profile,
+               station_max_power_w: float) -> tuple[bool, str]:
+    """Whether a channel may hold its transmit frequency under the licence."""
+    tx = ch.tx_hz()
+    if tx is None:
+        return True, "receive only"
+    if not any(low <= tx <= high for low, high in definition.tx_ranges_hz):
+        return True, f"the {definition.model} cannot transmit on {tx} Hz"
+    watts = definition.power_watts().get(ch.power, max(definition.power_watts().values(), default=1.0))
+    verdict = licence_check(profile, dial_hz=tx, rig_mode="AM" if ch.mode in ("AM", "NAM") else "FM",
+                            emission="phone", bandwidth_hz=BANDWIDTH_HZ[ch.mode], power_w=watts,
+                            station_max_power_w=station_max_power_w)
+    return verdict.allowed, "; ".join(verdict.reasons)
+
+
+class Programmer:
+    def __init__(self, rigs, definitions: dict[str, RadioDefinition], store: ImageStore,
+                 profile: Profile, station_max_power_w: float, open_port=open_serial, sleep=time.sleep):
+        self.links = {rig.id: rig.memory for rig in rigs if rig.memory is not None}
+        self.definitions = definitions
+        self.store = store
+        self.profile = profile
+        self.max_power = station_max_power_w
+        self.open_port = open_port
+        self.sleep = sleep
+        self.plans: dict[str, Plan] = {}
+        self._radio_lock = threading.Lock()
+        for rig_id, link in self.links.items():
+            if link.radio not in definitions:
+                raise DefinitionError(f"rig {rig_id}: no radio definition {link.radio!r}; "
+                                      f"known: {', '.join(sorted(definitions))}")
+            definition = definitions[link.radio]
+            protocol_for(definition.protocol, definition.image_size)
+
+    def _link(self, rig_id: str):
+        try:
+            return self.links[rig_id]
+        except KeyError:
+            raise ProgrammingError(f"rig {rig_id} has no programming cable in the station config") from None
+
+    def _image(self, image_id: str) -> tuple[bytes, dict, RadioDefinition]:
+        try:
+            image, meta = self.store.load(image_id)
+        except StoreError as exc:
+            raise ProgrammingError(str(exc)) from exc
+        definition = self.definitions.get(meta["radio"])
+        if definition is None:
+            raise ProgrammingError(f"image {image_id} is for {meta['radio']}, which has no definition now")
+        return image, meta, definition
+
+    def radios(self) -> dict:
+        return {
+            "radios": [d.summary() for d in self.definitions.values()],
+            "rigs": {rig: {"radio": link.radio, "port": link.port, "write_enabled": link.write,
+                           "latest_backup": self.store.latest_backup(rig)}
+                     for rig, link in self.links.items()},
+        }
+
+    def backup(self, rig_id: str) -> dict:
+        link = self._link(rig_id)
+        definition = self.definitions[link.radio]
+        protocol = protocol_for(definition.protocol, definition.image_size, self.sleep)
+        with self._radio_lock:
+            port = self.open_port(link.port, protocol.baud, protocol.timeout)
+            try:
+                result = protocol.download(port)
+            finally:
+                port.close()
+        try:
+            definition.check_image(result.image)
+        except DefinitionError as exc:
+            raise ProgrammingError(f"the radio sent an image that does not fit {definition.model}: {exc}") from exc
+        if definition.checksums and not definition.checksums_ok(result.image):
+            raise ProgrammingError("the image read from the radio fails its checksum; read it again")
+        meta = self.store.save(result.image, {"radio": definition.id, "rig": rig_id, "source": "radio",
+                                              "info": result.info})
+        self.store.record("backup", rig_id, meta["id"])
+        channels, problems = definition.channels(result.image)
+        return {"image": meta["id"], "radio": definition.id, "info": result.info,
+                "used_channels": len(channels), "undecodable": problems}
+
+    def channels(self, image_id: str, first: int = 0, last: int = 0) -> dict:
+        image, meta, definition = self._image(image_id)
+        channels, problems = definition.channels(image)
+        if first or last:
+            channels = [c for c in channels if (not first or c.number >= first) and (not last or c.number <= last)]
+        return {"image": image_id, "radio": definition.id, "source": meta["source"],
+                "channels": [c.as_dict() for c in channels], "undecodable": problems}
+
+    def diff(self, image_a: str, image_b: str) -> dict:
+        a, meta_a, definition = self._image(image_a)
+        b, meta_b, _ = self._image(image_b)
+        if meta_a["radio"] != meta_b["radio"]:
+            raise ProgrammingError("the two images belong to different radios")
+        return {"radio": definition.id, "changes": _diff(definition, a, b)}
+
+    def plan(self, rig_id: str, changes: list[dict], clear: list[int], csv_text: str) -> dict:
+        link = self._link(rig_id)
+        definition = self.definitions[link.radio]
+        base_id = self.store.latest_backup(rig_id)
+        if base_id is None:
+            raise ProgrammingError(f"take a backup of {rig_id} first; plans start from the radio's latest backup")
+        base, _, _ = self._image(base_id)
+        work = bytearray(base)
+        problems: list[str] = []
+        for number in clear:
+            try:
+                definition.apply(work, number, None)
+            except ChannelError as exc:
+                problems.append(str(exc))
+        wanted = []
+        try:
+            if csv_text:
+                power_names = {p.watts: p.name for p in definition.power_levels}
+                wanted += [(asdict(ch), True) for ch in from_chirp_csv(csv_text, power_names)]
+            wanted += [(dict(c), False) for c in changes]
+        except ChannelError as exc:
+            raise ProgrammingError(str(exc)) from exc
+        for fields, whole in wanted:
+            try:
+                ch = self._merge(definition, work, fields, whole)
+                definition.apply(work, ch.number, ch)
+            except ChannelError as exc:
+                problems.append(str(exc))
+        definition.apply_checksums(work)
+        diff = _diff(definition, base, bytes(work))
+        warnings = []
+        for item in diff:
+            if item["after"] is None:
+                continue
+            ok, reason = tx_verdict(Channel(**{k: v for k, v in item["after"].items() if k != "tx_hz"}),
+                                    definition, self.profile, self.max_power)
+            item["transmit"] = reason
+            if not ok:
+                problems.append(f"channel {item['number']}: transmit not allowed: {reason}")
+        for ch in definition.channels(bytes(work))[0]:
+            if any(item["number"] == ch.number for item in diff):
+                continue
+            ok, reason = tx_verdict(ch, definition, self.profile, self.max_power)
+            if not ok:
+                warnings.append(f"channel {ch.number} (unchanged) transmits outside the licence: {reason}")
+        meta = self.store.save(bytes(work), {"radio": definition.id, "rig": rig_id, "source": "plan",
+                                             "parent": base_id})
+        self._expire()
+        plan = Plan(id=secrets.token_hex(4), rig=rig_id, radio=definition.id, base=base_id, image=meta["id"],
+                    code=secrets.token_hex(2).upper(), changes=diff, problems=problems, warnings=warnings,
+                    created=time.time())
+        self.plans[plan.id] = plan
+        return plan.summary()
+
+    @staticmethod
+    def _merge(definition: RadioDefinition, work: bytearray, fields: dict, whole: bool) -> Channel:
+        if "number" not in fields:
+            raise ChannelError("each change needs a channel number")
+        number = int(fields["number"])
+        current = definition.decode(work, number) if number in definition.numbers else None
+        if current is not None and not whole:
+            merged = {**asdict(current), **fields}
+        else:
+            merged = dict(fields)
+        if not merged.get("power"):
+            merged["power"] = current.power if current else definition.default_power()
+        channel = channel_from_dict(merged)
+        if definition.name_upper:
+            channel = replace(channel, name=channel.name.upper())
+        return normalise(channel)
+
+    def _expire(self) -> None:
+        now = time.time()
+        for plan_id in [p.id for p in self.plans.values() if now - p.created > PLAN_TTL_S]:
+            del self.plans[plan_id]
+
+    def write_request(self, plan_id: str) -> tuple[Plan, str]:
+        """Check every gate but the operator's confirmation; return the plan and the
+        text to show the operator with the code."""
+        self._expire()
+        plan = self.plans.get(plan_id)
+        if plan is None:
+            raise ProgrammingError(f"no plan {plan_id} (plans last {PLAN_TTL_S // 60} minutes); make it again")
+        link = self._link(plan.rig)
+        if not link.write:
+            raise ProgrammingError(f"writing to {plan.rig} is off; set memory.write to true for it in the "
+                               "station config on the host")
+        if plan.problems:
+            raise ProgrammingError("the plan has problems: " + "; ".join(plan.problems))
+        if self.store.latest_backup(plan.rig) != plan.base:
+            raise ProgrammingError("a newer backup of this radio exists; make the plan again from it")
+        if not plan.changes:
+            raise ProgrammingError("the plan changes nothing")
+        definition = self.definitions[plan.radio]
+        lines = [f"Write {len(plan.changes)} channel change(s) to {definition.vendor} {definition.model} "
+                 f"({plan.rig}, {link.port}):"]
+        for item in plan.changes[:20]:
+            lines.append("  " + _describe(item))
+        if len(plan.changes) > 20:
+            lines.append(f"  and {len(plan.changes) - 20} more")
+        protocol = protocol_for(definition.protocol, definition.image_size)
+        if not protocol.random_access:
+            lines.append("Put the radio in clone mode and set it to receive before you confirm.")
+        lines.append(f"Type {plan.code} to write, or decline.")
+        return plan, "\n".join(lines)
+
+    def confirmed(self, plan: Plan, typed: str) -> bool:
+        return secrets.compare_digest(typed.strip().upper(), plan.code)
+
+    def discard(self, plan: Plan) -> None:
+        """Forget a plan whose confirmation failed, so its code cannot be tried again."""
+        self.plans.pop(plan.id, None)
+
+    def write(self, plan: Plan) -> dict:
+        """Write a plan whose gates passed and which the operator confirmed."""
+        link = self._link(plan.rig)
+        definition = self.definitions[plan.radio]
+        base, base_meta, _ = self._image(plan.base)
+        image, _, _ = self._image(plan.image)
+        protocol = protocol_for(definition.protocol, definition.image_size, self.sleep)
+        self.discard(plan)
+        with self._radio_lock:
+            port = self.open_port(link.port, protocol.baud, protocol.timeout)
+            try:
+                result = protocol.upload(port, base, image, base_meta.get("info", {}))
+            except ProtocolError as exc:
+                self.store.record("write_failed", plan.rig, plan.image, error=str(exc))
+                raise ProgrammingError(str(exc)) from exc
+            finally:
+                port.close()
+        self.store.record("write", plan.rig, plan.image, base=plan.base)
+        result.update(image=plan.image, changes=len(plan.changes))
+        if not result["verified"]:
+            result["next"] = ("the radio did not confirm the data; read it back with memory_verify "
+                              "(Yaesu: put the radio in clone mode and start sending on it)")
+        return result
+
+    def verify(self, rig_id: str, image_id: str) -> dict:
+        """Read the radio back and compare what it holds with an image written to it."""
+        expected, meta, definition = self._image(image_id)
+        link = self._link(rig_id)
+        if meta.get("rig") not in (None, rig_id) or meta["radio"] != link.radio:
+            raise ProgrammingError(f"image {image_id} was not made for {rig_id}")
+        backup = self.backup(rig_id)
+        held, _, _ = self._image(backup["image"])
+        differing = sum(1 for x, y in zip(expected, held) if x != y) + abs(len(expected) - len(held))
+        changes = _diff(definition, expected, held)
+        matches = differing == 0
+        self.store.record("verify", rig_id, backup["image"], expected=image_id, matches=matches)
+        return {"image": image_id, "backup": backup["image"], "matches": matches,
+                "differing_bytes": differing, "changes": changes}
+
+    def export(self, image_id: str, fmt: str) -> dict:
+        image, _, definition = self._image(image_id)
+        if fmt == "img":
+            path = self.store.export_chirp(image_id, definition.chirp)
+            return {"format": "img", "path": str(path)}
+        if fmt == "csv":
+            channels, _ = definition.channels(image)
+            return {"format": "csv", "csv": to_chirp_csv(channels, definition.power_watts())}
+        raise ProgrammingError("format must be img or csv")
+
+
+def _diff(definition: RadioDefinition, a: bytes, b: bytes) -> list[dict]:
+    out = []
+    for number in definition.numbers:
+        try:
+            old, new = definition.decode(a, number), definition.decode(b, number)
+        except ChannelError as exc:
+            if _slot_bytes(definition, a, number) != _slot_bytes(definition, b, number):
+                out.append({"number": number, "change": "changed", "before": None, "after": None,
+                            "fields": [], "note": str(exc)})
+            continue
+        if old == new:
+            continue
+        if old is None:
+            change, fields = "added", []
+        elif new is None:
+            change, fields = "cleared", []
+        else:
+            change = "changed"
+            fields = [k for k in asdict(old) if getattr(old, k) != getattr(new, k)]
+        out.append({"number": number, "change": change, "before": old.as_dict() if old else None,
+                    "after": new.as_dict() if new else None, "fields": fields})
+    return out
+
+
+def _slot_bytes(definition: RadioDefinition, image: bytes, number: int) -> bytes:
+    index = number - definition.first
+    return b"".join(bytes(image[t.offset + index * t.stride:t.offset + index * t.stride + max(t.stride, 1)])
+                    for t in definition.tables.values())
+
+
+def _describe(item: dict) -> str:
+    if item["change"] == "cleared":
+        return f"{item['number']}: clear (was {item['before']['freq_hz'] / 1e6:.4f} MHz {item['before']['name']})"
+    after = item["after"]
+    if after is None:
+        return f"{item['number']}: {item['change']}"
+    tx = after["tx_hz"]
+    tx_text = "no TX" if tx is None else f"TX {tx / 1e6:.4f}"
+    text = (f"{item['number']}: {item['change']} {after['freq_hz'] / 1e6:.4f} MHz {after['mode']} "
+            f"{tx_text} {after['name']!r}")
+    if item["fields"]:
+        text += f" ({', '.join(item['fields'])})"
+    return text

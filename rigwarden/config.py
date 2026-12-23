@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .contest import BUILTIN_DIR
 from .licence import Profile, load_profile
+from .memory.definition import BUILTIN_DIR as RADIO_DIR
 from .n1mm import DEFAULT_PORT as DEFAULT_N1MM_PORT
 from .rigctl import RigEndpoint
 from .rigs import KnownRadio, known_radio
@@ -21,12 +22,21 @@ class ConfigError(ValueError):
 
 
 @dataclass(frozen=True)
+class MemoryLink:
+    """A programming cable: the radio definition, the serial port, and whether writes are allowed."""
+    radio: str
+    port: str
+    write: bool
+
+
+@dataclass(frozen=True)
 class Rig:
     id: str
     name: str
     rig_class: str
     endpoint: RigEndpoint | None
     known: KnownRadio | None
+    memory: MemoryLink | None = None
 
 
 @dataclass(frozen=True)
@@ -44,6 +54,8 @@ class StationConfig:
     n1mm_senders: tuple[str, ...]
     cty_path: Path | None
     contest_dirs: tuple[Path, ...]
+    radio_dirs: tuple[Path, ...]
+    memory_path: Path
     log_path: Path
     audit_path: Path
 
@@ -106,7 +118,7 @@ def load_config(path: Path | str) -> StationConfig:
                 raise ConfigError(f"rig {rig_id}: bad rigctld entry: {exc}") from exc
         name = str(item.get("name") or (known.name if known else rig_id))
         rig_class = "cat" if endpoint else "manual"
-        rigs.append(Rig(rig_id, name, rig_class, endpoint, known))
+        rigs.append(Rig(rig_id, name, rig_class, endpoint, known, _memory_link(rig_id, item.get("memory"))))
 
     wsjtx = raw.get("wsjtx", {})
     wsjtx_host = str(wsjtx.get("host", "127.0.0.1"))
@@ -142,6 +154,9 @@ def load_config(path: Path | str) -> StationConfig:
     contest_dir = local_path("contest_dir")
     if contest_dir is not None and not contest_dir.is_dir():
         raise ConfigError(f"contest_dir not found: {contest_dir}")
+    radio_dir = local_path("radio_dir")
+    if radio_dir is not None and not radio_dir.is_dir():
+        raise ConfigError(f"radio_dir not found: {radio_dir}")
     data_dir = Path(raw.get("data_dir", base))
     return StationConfig(
         callsign=callsign,
@@ -157,6 +172,23 @@ def load_config(path: Path | str) -> StationConfig:
         n1mm_senders=senders,
         cty_path=cty_path,
         contest_dirs=(BUILTIN_DIR,) + ((contest_dir,) if contest_dir else ()),
+        radio_dirs=(RADIO_DIR,) + ((radio_dir,) if radio_dir else ()),
+        memory_path=data_dir / "memory",
         log_path=data_dir / "qso-log.sqlite",
         audit_path=data_dir / "audit.jsonl",
     )
+
+
+def _memory_link(rig_id: str, raw) -> MemoryLink | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise ConfigError(f"rig {rig_id}: memory must be an object")
+    radio, port, write = raw.get("radio"), raw.get("port"), raw.get("write", False)
+    if not isinstance(radio, str) or not radio:
+        raise ConfigError(f"rig {rig_id}: memory.radio must name a radio definition")
+    if not isinstance(port, str) or not port:
+        raise ConfigError(f"rig {rig_id}: memory.port must be the programming cable's serial port")
+    if not isinstance(write, bool):
+        raise ConfigError(f"rig {rig_id}: memory.write must be true or false")
+    return MemoryLink(radio, port, write)

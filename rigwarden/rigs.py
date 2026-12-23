@@ -96,6 +96,17 @@ KNOWN_RADIOS: dict[str, KnownRadio] = {
                      "https://sourceforge.net/p/hamlib/mailman/message/59268027"),
         ),
         KnownRadio(
+            key="baofeng-uv-5r",
+            name="Baofeng UV-5R family",
+            rig_class="manual",
+            hamlib_model=None,
+            computer_link="Programming cable on the K-type speaker-microphone jack; memories only, no live control.",
+            ptt_paths=("PTT line on the K-type speaker-microphone jack",),
+            notes="Many clones share the clone protocol but differ in firmware and band limits.",
+            to_verify=("Model, firmware version and identification bytes of each radio",),
+            sources=("https://www.chirpmyradio.com/projects/chirp/wiki/Beginners_Guide",),
+        ),
+        KnownRadio(
             key="quansheng-uv-k5",
             name="Quansheng UV-K5 family",
             rig_class="manual",

@@ -1,0 +1,259 @@
+import asyncio
+import json
+import re
+
+import mcp.types as types
+import pytest
+from mcp import Client
+from mcp.shared.exceptions import MCPError
+
+from rigwarden.audit import verify
+from rigwarden.config import ConfigError, load_config
+from rigwarden.licence import file_sha256
+from rigwarden.memory.channel import Channel
+from rigwarden.memory.definition import DefinitionError
+from rigwarden.server import Station, build_server
+from rigwarden.wsjtx import WsjtxListener
+from tests.conftest import US_PROFILE
+from tests.radio_fakes import FakeFt70, FakeK5
+from tests.test_memory_definitions import FT70, K5, blank
+
+
+def write_config(tmp_path, **changes):
+    profile = tmp_path / "profile.json"
+    profile.write_bytes(US_PROFILE.read_bytes())
+    config = {
+        "callsign": "W1AW", "grid": "FN31pr",
+        "licence": {"profile": "profile.json", "sha256": file_sha256(profile)},
+        "station_max_power_w": 100,
+        "rigs": [
+            {"id": "k5", "known_radio": "quansheng-uv-k5",
+             "memory": {"radio": "quansheng-uv-k5", "port": "/dev/k5", "write": True}},
+            {"id": "ft70", "known_radio": "yaesu-ft70d",
+             "memory": {"radio": "yaesu-ft70d", "port": "/dev/ft70"}},
+        ],
+        "wsjtx": {"host": "127.0.0.1", "port": 0},
+        "data_dir": str(tmp_path),
+        **changes,
+    }
+    path = tmp_path / "station.json"
+    path.write_text(json.dumps(config))
+    return path
+
+
+@pytest.fixture
+def setup(tmp_path):
+    k5_image = blank(K5)
+    K5.apply(k5_image, 1, Channel(1, 146_520_000, "CALL", power="High"))
+    ft70_image = blank(FT70)
+    FT70.apply(ft70_image, 1, Channel(1, 145_500_000, "RPT", "-", 600_000, power="High"))
+    FT70.apply_checksums(ft70_image)
+    ports = {"/dev/k5": FakeK5(k5_image), "/dev/ft70": FakeFt70(bytes(ft70_image), sending=True)}
+    station = Station(load_config(write_config(tmp_path)), WsjtxListener("127.0.0.1", 0),
+                      open_port=lambda path, baud, timeout: ports[path])
+    return build_server(station), station, ports
+
+
+def run(server, name, args=None, answer=None):
+    """Call a tool through an MCP client; answer is what the operator does with a confirmation."""
+    asked = []
+
+    async def elicit(context, params):
+        asked.append(params.message)
+        return answer(params.message)
+
+    async def go():
+        callbacks = {} if answer is None else {"elicitation_callback": elicit}
+        async with Client(server, **callbacks) as client:
+            return await client.call_tool(name, args or {})
+
+    result = asyncio.run(go())
+    text = result.content[0].text if result.content else ""
+    return result.is_error, (text if result.is_error else json.loads(text)), asked
+
+
+def leaves(exc):
+    if isinstance(exc, BaseExceptionGroup):
+        return [leaf for inner in exc.exceptions for leaf in leaves(inner)]
+    return [exc]
+
+
+def type_code(message):
+    code = re.search(r"Type (\w+) to write", message).group(1)
+    return types.ElicitResult(action="accept", content={"code": code})
+
+
+def ok(server, name, args=None):
+    error, value, _ = run(server, name, args)
+    assert not error, value
+    return value
+
+
+def test_memory_tools_listed(setup):
+    server, _, _ = setup
+    radios = ok(server, "memory_radios")
+    assert {r["id"] for r in radios["radios"]} >= {"quansheng-uv-k5", "baofeng-uv-5r", "yaesu-ft70d"}
+    assert radios["rigs"]["k5"]["write_enabled"] is True and radios["rigs"]["ft70"]["write_enabled"] is False
+
+
+def test_backup_plan_confirm_write(setup):
+    server, station, ports = setup
+    backup = ok(server, "memory_backup", {"rig_id": "k5"})
+    assert backup["used_channels"] == 1 and backup["info"]["firmware"] == "k5_2.01.26"
+    listed = ok(server, "memory_channels", {"image_id": backup["image"]})
+    assert listed["channels"][0]["name"] == "CALL"
+    plan = ok(server, "memory_plan", {"rig_id": "k5", "changes": [
+        {"number": 1, "name": "CALL2M"},
+        {"number": 2, "freq_hz": 145_600_000, "duplex": "-", "offset_hz": 600_000, "tx_tone": "88.5",
+         "name": "RPT"},
+        {"number": 3, "freq_hz": 162_550_000, "duplex": "off", "name": "WX"},
+    ]})
+    assert plan["writable"] and not plan["problems"]
+    assert [c["change"] for c in plan["changes"]] == ["changed", "added", "added"]
+    assert plan["changes"][0]["fields"] == ["name"]
+    assert plan["changes"][2]["transmit"] == "receive only"
+    assert "code" not in plan
+
+    error, reason, asked = run(server, "memory_write", {"plan_id": plan["id"]},
+                               lambda m: types.ElicitResult(action="accept", content={"code": "XXXX"}))
+    assert error and "did not confirm" in reason and "CALL2M" in asked[0]
+    assert ports["/dev/k5"].writes == []
+    error, reason, _ = run(server, "memory_write", {"plan_id": plan["id"]}, type_code)
+    assert error and "no plan" in reason          # a plan is used up by an attempt
+
+    plan = ok(server, "memory_plan", {"rig_id": "k5", "changes": [{"number": 1, "name": "CALL2M"}]})
+    error, result, _ = run(server, "memory_write", {"plan_id": plan["id"]}, type_code)
+    assert not error, result
+    assert result["verified"] is True and result["blocks_written"] == 1
+    assert ports["/dev/k5"].eeprom[0xF50:0xF56] == b"CALL2M"
+    entries = [json.loads(line) for line in station.config.audit_path.read_text().splitlines()]
+    assert any(e["event"] == "memory_write" and e["data"].get("ok") for e in entries)
+    assert verify(station.config.audit_path)[0]
+
+
+def test_write_refused_without_a_client_that_can_ask(setup):
+    server, _, ports = setup
+    ok(server, "memory_backup", {"rig_id": "k5"})
+    plan = ok(server, "memory_plan", {"rig_id": "k5", "clear": [1]})
+    with pytest.raises(BaseException) as info:
+        run(server, "memory_write", {"plan_id": plan["id"]}, None)
+    assert any(isinstance(e, MCPError) and "elicitation capability" in str(e) for e in leaves(info.value))
+    assert ports["/dev/k5"].writes == []
+
+
+def test_licence_and_radio_problems_block_the_write(setup):
+    server, _, _ = setup
+    ok(server, "memory_backup", {"rig_id": "k5"})
+    plan = ok(server, "memory_plan", {"rig_id": "k5", "changes": [
+        {"number": 5, "freq_hz": 462_562_500, "name": "GMRS1"},
+        {"number": 6, "freq_hz": 121_500_000, "mode": "AM", "name": "AIR"},
+        {"number": 7, "freq_hz": 145_500_000, "power": "Max"},
+    ]})
+    assert not plan["writable"]
+    text = " ".join(plan["problems"])
+    assert "channel 5: transmit not allowed" in text and "channel 6: transmit not allowed" in text
+    assert "power must be one of" in text
+    error, reason, _ = run(server, "memory_write", {"plan_id": plan["id"]}, type_code)
+    assert error and "has problems" in reason
+
+
+def test_write_disabled_and_stale_plans(setup):
+    server, station, ports = setup
+    ports["/dev/ft70"] = FakeFt70(ports["/dev/ft70"].image, sending=True)
+    ok(server, "memory_backup", {"rig_id": "ft70"})
+    plan = ok(server, "memory_plan", {"rig_id": "ft70", "changes": [{"number": 1, "name": "HOME"}]})
+    assert plan["writable"]
+    error, reason, _ = run(server, "memory_write", {"plan_id": plan["id"]}, type_code)
+    assert error and "memory.write" in reason
+
+    first = ok(server, "memory_backup", {"rig_id": "k5"})
+    plan = ok(server, "memory_plan", {"rig_id": "k5", "changes": [{"number": 1, "name": "A"}]})
+    assert ok(server, "memory_backup", {"rig_id": "k5"})["image"] == first["image"]
+    assert plan["id"] in station.programmer.plans          # same memory: the plan still holds
+    ports["/dev/k5"].eeprom[0xF50] = ord("X")                  # the radio was programmed by hand
+    ok(server, "memory_backup", {"rig_id": "k5"})
+    error, reason, _ = run(server, "memory_write", {"plan_id": plan["id"]}, type_code)
+    assert error and "newer backup" in reason
+
+
+def test_plan_needs_a_backup_and_export_formats(setup, tmp_path):
+    server, _, _ = setup
+    error, reason, _ = run(server, "memory_plan", {"rig_id": "k5", "changes": []})
+    assert error and "take a backup" in reason
+    backup = ok(server, "memory_backup", {"rig_id": "k5"})
+    csv_out = ok(server, "memory_export", {"image_id": backup["image"], "format": "csv"})
+    assert "146.520000" in csv_out["csv"]
+    img = ok(server, "memory_export", {"image_id": backup["image"]})
+    data = open(img["path"], "rb").read()
+    assert data.startswith(bytes(K5_IMAGE_START)) and b"chirp\xeeimg" in data
+    plan = ok(server, "memory_plan", {"rig_id": "k5", "chirp_csv": csv_out["csv"].replace("CALL", "CQ")})
+    assert plan["changes"][0]["fields"] == ["name"]
+    diff = ok(server, "memory_diff", {"image_a": backup["image"], "image_b": plan["image"]})
+    assert diff["changes"][0]["after"]["name"] == "CQ"
+    error, reason, _ = run(server, "memory_channels", {"image_id": "../../etc"})
+    assert error and "hex digits" in reason
+
+
+K5_IMAGE_START = (146_520_000 // 10).to_bytes(4, "little")
+
+
+def test_config_checks(tmp_path):
+    with pytest.raises(ConfigError, match="memory.port"):
+        load_config(write_config(tmp_path, rigs=[{"id": "x", "memory": {"radio": "yaesu-ft70d"}}]))
+    with pytest.raises(ConfigError, match="radio_dir"):
+        load_config(write_config(tmp_path, radio_dir="missing"))
+    config = load_config(write_config(tmp_path, rigs=[{"id": "x", "memory": {"radio": "nope", "port": "/dev/x"}}]))
+    with pytest.raises(DefinitionError, match="no radio definition"):
+        Station(config, WsjtxListener("127.0.0.1", 0))
+
+
+def test_ft70_write_then_verify(tmp_path):
+    image = blank(FT70)
+    FT70.apply(image, 1, Channel(1, 145_500_000, "RPT", "-", 600_000, power="High"))
+    FT70.apply_checksums(image)
+    ports = {"/dev/ft70": FakeFt70(bytes(image), sending=True)}
+    rigs = [{"id": "ft70", "known_radio": "yaesu-ft70d",
+             "memory": {"radio": "yaesu-ft70d", "port": "/dev/ft70", "write": True}}]
+    station = Station(load_config(write_config(tmp_path, rigs=rigs)), WsjtxListener("127.0.0.1", 0),
+                      open_port=lambda path, baud, timeout: ports[path])
+    server = build_server(station)
+    ok(server, "memory_backup", {"rig_id": "ft70"})
+    plan = ok(server, "memory_plan", {"rig_id": "ft70", "changes": [
+        {"number": 900, "freq_hz": 162_550_000, "name": "TEST"}]})
+    assert plan["writable"], plan["problems"]
+    assert [c["number"] for c in plan["changes"]] == [900]
+    receiver = FakeFt70(bytes(image), sending=False)
+    ports["/dev/ft70"] = receiver
+    error, result, _ = run(server, "memory_write", {"plan_id": plan["id"]}, type_code)
+    assert not error, result
+    assert result["verified"] is False and "memory_verify" in result["next"]
+
+    ports["/dev/ft70"] = FakeFt70(bytes(receiver.received), sending=True)
+    checked = ok(server, "memory_verify", {"rig_id": "ft70", "image_id": result["image"]})
+    assert checked["matches"] is True and checked["differing_bytes"] == 0 and checked["changes"] == []
+    listed = ok(server, "memory_channels", {"image_id": checked["backup"]})
+    assert listed["source"] == "radio"           # read from the radio, though first stored as the plan
+
+    held = bytearray(receiver.received)
+    FT70.apply(held, 900, None)                # the channel did not arrive
+    FT70.apply_checksums(held)
+    ports["/dev/ft70"] = FakeFt70(bytes(held), sending=True)
+    checked = ok(server, "memory_verify", {"rig_id": "ft70", "image_id": result["image"]})
+    assert checked["matches"] is False and [c["number"] for c in checked["changes"]] == [900]
+
+    error, reason, _ = run(server, "memory_verify", {"rig_id": "k5", "image_id": result["image"]})
+    assert error and "no programming cable" in reason
+
+
+def test_store_keeps_every_origin(tmp_path):
+    from rigwarden.memory.store import ImageStore
+    store = ImageStore(tmp_path)
+    plan = store.save(b"abc", {"radio": "r", "rig": "x", "source": "plan", "parent": "000000000000"})
+    assert plan["source"] == "plan" and plan["sources"] == ["plan"]
+    again = store.save(b"abc", {"radio": "r", "rig": "x", "source": "plan"})
+    assert again["sources"] == ["plan"]
+    radio = store.save(b"abc", {"radio": "r", "rig": "x", "source": "radio", "info": {"fw": "1"}})
+    assert radio["source"] == "radio" and radio["sources"] == ["plan", "radio"]
+    assert radio["info"] == {"fw": "1"} and "read_from_radio" in radio and radio["id"] == plan["id"]
+    assert store.load(plan["id"])[1]["source"] == "radio"
+    assert store.save(b"abc", {"radio": "r", "source": "plan"})["source"] == "radio"
