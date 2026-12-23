@@ -20,6 +20,9 @@ No code in this phase can key a transmitter. The rigctld client sends only comma
 | contest_check | Dupe and new-multiplier check before working a station |
 | contest_score | QSOs, dupes, points, multipliers, claimed score, QSOs needing attention |
 | log_export_cabrillo | A contest session as a Cabrillo 3.0 log |
+| memory_radios, memory_backup, memory_channels, memory_diff | Channel memories of radios on a programming cable |
+| memory_plan, memory_write | Plan channel edits and write them after the operator confirms |
+| memory_export | A memory image as a CHIRP .img file or CHIRP CSV |
 | audit_tail | Hash-chained audit log of every call |
 
 ## Licence profiles
@@ -44,7 +47,11 @@ Contests that score by country (CQ WW, CQ WPX, IARU HF) need `cty_dat`: the path
 
 ## Radios
 
-Any rig with a Hamlib backend works through rigctld; what it supports is read from rigctld at run time (`rig_capabilities`). A rig entry with a `rigctld` block is a CAT rig; one without is a manual receiver that the server cannot tune or read. `known_radio` optionally attaches notes from earlier hardware checks (`rigwarden/rigs.py`): yaesu-ftdx3000, yaesu-ft70d, anytone-dmr-handheld, quansheng-uv-k5.
+Any rig with a Hamlib backend works through rigctld; what it supports is read from rigctld at run time (`rig_capabilities`). A rig entry with a `rigctld` block is a CAT rig; one without is a manual receiver that the server cannot tune or read. `known_radio` optionally attaches notes from earlier hardware checks (`rigwarden/rigs.py`): yaesu-ftdx3000, yaesu-ft70d, anytone-dmr-handheld, baofeng-uv-5r, quansheng-uv-k5.
+
+## Memory programming
+
+Radios with a programming cable (UV-K5, UV-5R, FT-70D so far) can be backed up, edited and written through a `memory` block on their rig entry. Writes are off until `memory.write` is true, every channel that can transmit must fit the licence profile, and the operator confirms each write by typing a code. Radios are JSON definitions; `python -m rigwarden radio-new` and `radio-check` help add one. See `RADIOS.md`.
 
 ## Running
 
@@ -55,7 +62,7 @@ Any rig with a Hamlib backend works through rigctld; what it supports is read fr
 
 ## Tests
 
-`python -m pytest` runs the suite against a real `rigctld -m 1` dummy rig, a scripted fault-injecting rigctld, built and captured WSJT-X datagrams, N1MM contact documents, a cty.dat extract and fixed SWPC payloads. Requires Hamlib utilities, pytest and hypothesis. Set `RIGWARDEN_CTY_DAT` to a full cty.dat to check lookups against it as well.
+`python -m pytest` runs the suite against a real `rigctld -m 1` dummy rig, a scripted fault-injecting rigctld, built and captured WSJT-X datagrams, N1MM contact documents, a cty.dat extract, fixed SWPC payloads, and simulated radios for each clone protocol. Requires Hamlib utilities, pytest and hypothesis. Set `RIGWARDEN_CTY_DAT` to a full cty.dat to check lookups against it as well.
 
 ## Still needs real hardware
 

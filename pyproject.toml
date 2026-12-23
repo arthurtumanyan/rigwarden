@@ -11,6 +11,7 @@ dependencies = ["mcp>=2.3"]
 
 [project.optional-dependencies]
 test = ["pytest>=8", "hypothesis>=6"]
+radio = ["pyserial>=3.5"]
 
 [project.scripts]
 rigwarden = "rigwarden.__main__:main"
@@ -19,7 +20,7 @@ rigwarden = "rigwarden.__main__:main"
 include = ["rigwarden*"]
 
 [tool.setuptools.package-data]
-rigwarden = ["profiles/*.json", "contests/*.json"]
+rigwarden = ["profiles/*.json", "contests/*.json", "radios/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
