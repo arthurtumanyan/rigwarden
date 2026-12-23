@@ -2,21 +2,28 @@ import asyncio
 import json
 import socket
 import time
+from pathlib import Path
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
 from rigwarden.audit import verify
 from rigwarden.config import ConfigError, load_config
+from rigwarden.licence import file_sha256
+from rigwarden.n1mm import N1mmListener
 from rigwarden.server import Station, build_server
 from rigwarden.wsjtx import WsjtxListener
 from tests import wsjtx_packets as pk
+from tests.conftest import US_PROFILE
 from tests.test_rigctl import FakeRigctld
+
+DATA = Path(__file__).resolve().parent / "data"
 
 EXPECTED_TOOLS = {
     "station_status", "rig_capabilities", "licence_profile", "check_transmission", "tune_rx",
     "recent_decodes", "space_weather", "log_add", "log_query", "log_export_adi",
-    "log_import_adi", "audit_tail",
+    "log_import_adi", "audit_tail", "contest_list", "contest_start", "contest_stop",
+    "contest_check", "contest_score", "log_export_cabrillo",
 }
 
 NEW_KP = [{"time_tag": "2026-12-22T03:00:00", "Kp": 3.0}]
@@ -198,6 +205,96 @@ def test_unsafe_config_refused(tmp_path, station_config, change):
     raw = json.loads(station_config.read_text())
     raw.update(change)
     raw["licence"]["profile"] = str(station_config.parent / "profile.json")
+    path = tmp_path / "bad.json"
+    path.write_text(json.dumps(raw))
+    with pytest.raises(ConfigError):
+        load_config(path)
+
+
+@pytest.fixture
+def log_station_config(tmp_path):
+    """A station without CAT rigs, for the log and contest tools; needs no rigctld."""
+    profile = tmp_path / "profile.json"
+    profile.write_bytes(US_PROFILE.read_bytes())
+    config = {
+        "callsign": "EK6AA", "grid": "LN20ab",
+        "licence": {"profile": "profile.json", "sha256": file_sha256(profile)},
+        "station_max_power_w": 100,
+        "rigs": [{"id": "ht", "known_radio": "yaesu-ft70d"}],
+        "wsjtx": {"host": "127.0.0.1", "port": 0, "log_qsos": True},
+        "n1mm": {"host": "127.0.0.1", "port": 0},
+        "cty_dat": str(DATA / "cty-sample.dat"),
+    }
+    path = tmp_path / "station.json"
+    path.write_text(json.dumps(config))
+    return path
+
+
+def wait_for(predicate, timeout_s=3.0):
+    deadline = time.time() + timeout_s
+    while time.time() < deadline and not predicate():
+        time.sleep(0.05)
+
+
+def test_contest_tools_with_live_intake(log_station_config):
+    config = load_config(log_station_config)
+    listener = WsjtxListener(config.wsjtx_host, config.wsjtx_port)
+    n1mm = N1mmListener(config.n1mm_host, config.n1mm_port, config.n1mm_senders)
+    station = Station(config, listener, n1mm=n1mm)
+    server = build_server(station)
+    listener.start()
+    n1mm.start()
+    try:
+        names = {c["id"] for c in call(server, "contest_list")["contests"]}
+        assert {"cq-ww-cw", "cq-wpx-cw", "iaru-hf", "ww-digi"} <= names
+        assert "no contest session" in refused(server, "contest_check",
+                                               {"call": "K1ABC", "freq_mhz": 14.0, "mode": "CW"})
+        session = call(server, "contest_start", {"contest": "cq-wpx-cw", "my_exchange": ""})["session"]
+        logged = call(server, "log_add", {"call": "JA1AA", "qso_date": "20260530", "time_on": "1400",
+                                          "freq_mhz": 7.010, "mode": "CW", "exchange_rcvd": "599 88"})
+        assert logged["points"] == 2 and logged["new_multipliers"] == ["prefix JA1"]
+        assert "needs 2 values" in refused(server, "log_add", {
+            "call": "JA2AA", "qso_date": "20260530", "time_on": "1401", "freq_mhz": 7.011,
+            "mode": "CW", "exchange_rcvd": "599 88 X"})
+
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.sendto((DATA / "n1mm-contactinfo.xml").read_bytes(), ("127.0.0.1", n1mm.port))
+            s.sendto(pk.CAPTURED_QSO_LOGGED, ("127.0.0.1", listener.port))
+        wait_for(lambda: len(station.log.query()) == 3)
+
+        intake = call(server, "station_status")["log_intake"]
+        assert intake["wsjtx_logging"] is True and intake["n1mm"]["contacts"] == 1
+        assert intake["n1mm_logged"] == 1 and intake["wsjtx_logged"] == 1
+        assert call(server, "contest_check", {"call": "K1ABC", "freq_mhz": 14.030, "mode": "CW"})["dupe"]
+
+        score = call(server, "contest_score")
+        assert score["qsos"] == 2 and score["out_of_contest"] == 1     # the FT8 QSO from WSJT-X
+        assert score["points"] == 2 + 3 and score["claimed_score"] == 5 * 2
+        cab = call(server, "log_export_cabrillo", {"headers": {"CATEGORY-OPERATOR": "SINGLE-OP",
+                                                               "SOAPBOX": ["tnx"]}})
+        assert "CONTEST: CQ-WPX-CW" in cab["cabrillo"] and cab["cabrillo"].count("\r\nQSO: ") == 2
+        assert [x["call"] for x in cab["left_out"]] == ["T3ST"]
+        assert call(server, "contest_stop")["running"] is False
+        adi = call(server, "log_export_adi", {"contest_session": session})["adi"]
+        assert adi.count("<EOR>") == 3 and "<CONTEST_ID:9>CQ-WPX-CW" in adi
+        assert call(server, "contest_score", {"contest_session": session})["claimed_score"] == 10
+    finally:
+        listener.stop()
+        n1mm.stop()
+    events = {e["event"] for e in station.audit.tail(50)}
+    assert {"contest_start", "log_add", "log_export_cabrillo", "contest_stop"} <= events
+
+
+@pytest.mark.parametrize("change", [
+    {"n1mm": {"host": "0.0.0.0", "port": 12060}},
+    {"n1mm": {"host": "0.0.0.0", "senders": "192.168.1.2"}},
+    {"cty_dat": "missing.dat"},
+    {"contest_dir": "missing"},
+    {"wsjtx": {"host": "127.0.0.1", "log_qsos": "yes"}},
+])
+def test_bad_logging_config_refused(tmp_path, log_station_config, change):
+    raw = json.loads(log_station_config.read_text())
+    raw.update(change)
     path = tmp_path / "bad.json"
     path.write_text(json.dumps(raw))
     with pytest.raises(ConfigError):

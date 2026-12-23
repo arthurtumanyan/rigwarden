@@ -9,5 +9,8 @@ Do these with the FTdx-3000 transmit path made impossible first: PTT line discon
 5. **WSJT-X link:** WSJT-X UDP server set to 127.0.0.1:2237; `station_status` shows a heartbeat age and `recent_decodes` matches the Band Activity window.
 6. **Handhelds:** confirm each radio's model and firmware, and record the jack pinout for audio into the sound card.
 7. **Live SWPC:** `space_weather` returns Kp and flux with a small age (the parser has only been tested on saved payloads).
+8. **WSJT-X logging:** with `log_qsos` on, log a QSO in WSJT-X (Log QSO, OK); it appears once in `log_query` with the same call, time, frequency and report. Repeat in a WW Digi session with WSJT-X in WW Digi mode and check the exchange in `contest_score`.
+9. **N1MM logging:** N1MM Logger+ (or DXLog.net) broadcasting contacts to the rigwarden host on 12060: log, edit and delete a contact in a CQ WPX session; `log_query` follows each step and the serials match N1MM's.
+10. **Cabrillo:** export the same session from rigwarden and from N1MM and compare the QSO lines field by field.
 
 Save the output of each step under `evidence/` with the date.

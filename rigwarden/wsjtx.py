@@ -131,11 +131,17 @@ class ListenerState:
 
 
 class WsjtxListener:
-    """Receives WSJT-X datagrams on a loopback UDP port in a background thread."""
+    """Receives WSJT-X datagrams on a loopback UDP port in a background thread.
 
-    def __init__(self, host: str = "127.0.0.1", port: int = 2237):
+    ``on_logged`` is called with each QSO Logged message. WSJT-X sends a
+    Logged ADIF message for the same QSO as well; that one is kept for
+    display only, so a QSO reaches the log once.
+    """
+
+    def __init__(self, host: str = "127.0.0.1", port: int = 2237, on_logged=None):
         self.host = host
         self.port = port
+        self.on_logged = on_logged
         self.state = ListenerState()
         self._lock = threading.Lock()
         self._sock: socket.socket | None = None
@@ -189,6 +195,8 @@ class WsjtxListener:
             elif msg["type"] in (QSO_LOGGED, LOGGED_ADIF):
                 msg["received_at"] = received_at
                 self.state.logged.append(msg)
+        if msg["type"] == QSO_LOGGED and self.on_logged is not None:
+            self.on_logged(msg)
 
     def recent_decodes(self, max_age_s: float, now: float | None = None) -> list[dict]:
         now = time.time() if now is None else now

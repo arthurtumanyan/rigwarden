@@ -1,4 +1,5 @@
 import json
+import sqlite3
 
 import pytest
 
@@ -35,7 +36,7 @@ def test_adi_round_trip(tmp_path):
     log.add(qso())
     log.add(qso(call="EK6AA", freq_mhz=7.074, comment="first QSO: tnx"))
     adi = log.export_adi()
-    assert "<ADIF_VER:5>3.1.7" in adi
+    assert "<ADIF_VER:5>3.1.7<PROGRAMID:9>rigwarden<EOH>" in adi
     records = parse_adi(adi)
     assert len(records) == 2
     by_call = {r["CALL"]: r for r in records}
@@ -78,3 +79,30 @@ def test_audit_detects_deleted_line(tmp_path):
     lines = path.read_text().splitlines()
     path.write_text("\n".join([lines[0], lines[2]]) + "\n")
     assert not verify(path)[0]
+
+
+def test_log_from_phase_one_schema_gains_new_columns(tmp_path):
+    path = tmp_path / "old.sqlite"
+    db = sqlite3.connect(path)
+    db.execute("CREATE TABLE qso (id INTEGER PRIMARY KEY, band TEXT, call TEXT, qso_date TEXT,"
+               " time_on TEXT, freq_mhz REAL, mode TEXT, submode TEXT, rst_sent TEXT, rst_rcvd TEXT,"
+               " gridsquare TEXT, my_gridsquare TEXT, station_callsign TEXT, tx_pwr TEXT, comment TEXT)")
+    db.execute("INSERT INTO qso (band, call, qso_date, time_on, freq_mhz, mode) VALUES"
+               " ('20m', 'K1ABC', '20261222', '1405', 14.0755, 'FT8')")
+    db.commit()
+    db.close()
+    log = QsoLog(path)
+    log.add(qso(call="EK6AA", stx="12"))
+    rows = log.query()
+    assert {r["call"] for r in rows} == {"K1ABC", "EK6AA"}
+    assert next(r for r in rows if r["call"] == "EK6AA")["stx"] == "12"
+
+
+def test_logger_mode_names_become_adif_mode_and_submode(tmp_path):
+    log = QsoLog(tmp_path / "l.sqlite")
+    log.add(qso(mode="ft4"))
+    log.add(qso(call="EK6AA", mode="USB", freq_mhz=14.2))
+    rows = {r["call"]: r for r in log.query()}
+    assert (rows["K1ABC"]["mode"], rows["K1ABC"]["submode"]) == ("MFSK", "FT4")
+    assert (rows["EK6AA"]["mode"], rows["EK6AA"]["submode"]) == ("SSB", "USB")
+    assert log.is_dupe("K1ABC", "20m", "FT4") and not log.is_dupe("K1ABC", "20m", "Q65")

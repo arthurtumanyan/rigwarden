@@ -1,0 +1,118 @@
+{
+  "format": "rigwarden-contest/1",
+  "id": "cq-wpx-ssb",
+  "title": "CQ WW WPX Contest, SSB",
+  "adif_contest_id": "CQ-WPX-SSB",
+  "cabrillo_contest": "CQ-WPX-SSB",
+  "bands": [
+    "160m",
+    "80m",
+    "40m",
+    "20m",
+    "15m",
+    "10m"
+  ],
+  "modes": [
+    "SSB"
+  ],
+  "dupe": "band",
+  "exchange": {
+    "sent": [
+      {
+        "name": "rst",
+        "kind": "rst",
+        "width": 3
+      },
+      {
+        "name": "serial",
+        "kind": "serial",
+        "width": 6,
+        "zero_pad": 3
+      }
+    ],
+    "rcvd": [
+      {
+        "name": "rst",
+        "kind": "rst",
+        "width": 3
+      },
+      {
+        "name": "serial",
+        "kind": "serial",
+        "width": 6,
+        "zero_pad": 3
+      }
+    ]
+  },
+  "points": [
+    {
+      "if": {
+        "same_country": true
+      },
+      "points": 1
+    },
+    {
+      "if": {
+        "same_continent": false,
+        "band_in": [
+          "160m",
+          "80m",
+          "40m"
+        ]
+      },
+      "points": 6
+    },
+    {
+      "if": {
+        "same_continent": false
+      },
+      "points": 3
+    },
+    {
+      "if": {
+        "both_continent": "NA",
+        "band_in": [
+          "160m",
+          "80m",
+          "40m"
+        ]
+      },
+      "points": 4
+    },
+    {
+      "if": {
+        "both_continent": "NA"
+      },
+      "points": 2
+    },
+    {
+      "if": {
+        "band_in": [
+          "160m",
+          "80m",
+          "40m"
+        ]
+      },
+      "points": 2
+    },
+    {
+      "points": 1
+    }
+  ],
+  "multipliers": [
+    {
+      "name": "prefix",
+      "value": "wpx",
+      "per": "contest"
+    }
+  ],
+  "score": "points_times_multipliers",
+  "cabrillo_transmitter_id": true,
+  "sources": [
+    "https://www.cqwpx.com/rules/2025_cqwpx_rules.pdf (checked 2026-12-23)",
+    "https://cqwpx.com/cabrillo.htm (checked 2026-12-23)"
+  ],
+  "notes": [
+    "Multi-two, multi-unlimited and multi-distributed entries use one serial sequence per band: start the session with serial_per_band."
+  ]
+}

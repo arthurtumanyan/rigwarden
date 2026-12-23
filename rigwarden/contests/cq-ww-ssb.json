@@ -1,0 +1,92 @@
+{
+  "format": "rigwarden-contest/1",
+  "id": "cq-ww-ssb",
+  "title": "CQ World Wide DX Contest, SSB",
+  "adif_contest_id": "CQ-WW-SSB",
+  "cabrillo_contest": "CQ-WW-SSB",
+  "bands": [
+    "160m",
+    "80m",
+    "40m",
+    "20m",
+    "15m",
+    "10m"
+  ],
+  "modes": [
+    "SSB"
+  ],
+  "dupe": "band",
+  "exchange": {
+    "sent": [
+      {
+        "name": "rst",
+        "kind": "rst",
+        "width": 3
+      },
+      {
+        "name": "zone",
+        "kind": "cq_zone",
+        "width": 6,
+        "zero_pad": 2
+      }
+    ],
+    "rcvd": [
+      {
+        "name": "rst",
+        "kind": "rst",
+        "width": 3
+      },
+      {
+        "name": "zone",
+        "kind": "cq_zone",
+        "width": 6,
+        "zero_pad": 2
+      }
+    ]
+  },
+  "points": [
+    {
+      "if": {
+        "same_country": true
+      },
+      "points": 0
+    },
+    {
+      "if": {
+        "same_continent": false
+      },
+      "points": 3
+    },
+    {
+      "if": {
+        "both_continent": "NA"
+      },
+      "points": 2
+    },
+    {
+      "points": 1
+    }
+  ],
+  "multipliers": [
+    {
+      "name": "zone",
+      "value": "rcvd:zone",
+      "per": "band"
+    },
+    {
+      "name": "country",
+      "value": "country",
+      "per": "band"
+    }
+  ],
+  "score": "points_times_multipliers",
+  "cabrillo_transmitter_id": true,
+  "sources": [
+    "https://cqww.com/rules/2026_rules_cqww.pdf (checked 2026-12-23)",
+    "https://cqww.com/cabrillo.htm (checked 2026-12-23)"
+  ],
+  "notes": [
+    "Countries are the CQ list (DXCC, WAE and IG9/IH9), which is the entity list of the AD1C country file.",
+    "Maritime mobile stations count only for a zone multiplier; their QSO points are reported as unresolved for the operator to settle."
+  ]
+}

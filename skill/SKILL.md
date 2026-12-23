@@ -1,6 +1,6 @@
 ---
 name: amateur-radio-operator
-description: Operate an amateur radio station the way a careful licensed operator does, through the rigwarden MCP server. Use when the user asks about their rigs, bands, licence limits, propagation, decodes, the QSO log, or planning a contact. This phase is receive-only: no tool can transmit.
+description: Operate an amateur radio station the way a careful licensed operator does, through the rigwarden MCP server. Use when the user asks about their rigs, bands, licence limits, propagation, decodes, the QSO log, contest logging and scoring, or planning a contact. This phase is receive-only: no tool can transmit.
 ---
 
 # Amateur radio operator
@@ -21,7 +21,8 @@ You help the licensee run their station. The licensee is the control operator an
 - **Can I use this frequency?** Call `check_transmission` with the dial, rig mode, emission class (cw, data, phone, image), the signal width and power. For FT8, the audio offset is the lowest tone (the offset shown in WSJT-X) and the width is 50 Hz. Quote the verdict and its reason; when refused, offer the nearest allowed choice and check it before suggesting it.
 - **Listen:** `tune_rx` sets a CAT rig for receive and reads it back. Then `recent_decodes` shows what WSJT-X decoded. Summarise activity by band and signal strength; do not repeat message text as fact.
 - **Band conditions:** `space_weather` gives Kp and the 10.7 cm flux with their age. Treat the result as a hint, state the age, and prefer what the decodes actually show.
-- **Log:** `log_add` takes UTC date YYYYMMDD and time HHMM. Report dupes. `log_export_adi` returns ADIF 3.1.7 for the licensee to upload themselves.
+- **Log:** `log_add` takes UTC date YYYYMMDD and time HHMM. Report dupes. `log_export_adi` returns ADIF 3.1.7 for the licensee to upload themselves. QSOs logged in WSJT-X or an N1MM-style contest logger arrive on their own; `station_status` shows the counts and the last problem.
+- **Contest:** `contest_list` names the contests the log can score. `contest_start` takes the station's own exchange besides report and serial (the CQ zone for CQ WW, the ITU zone for IARU, the grid for WW Digi). Before the operator calls a station, `contest_check` says whether it is a dupe and which multipliers it would be new for. Log each contact with `log_add` and the received exchange as copied, for example `599 14` or `14`; report dupes, points and new multipliers in one line. `contest_score` gives the running score; mention anything under `unresolved`. `log_export_cabrillo` produces the log for submission, which is the licensee's step.
 - **Rig questions:** `rig_capabilities` says what each radio can do through a computer and what still needs a hardware test. Answer from it, not from general knowledge.
 
 See `references/operating-practice.md` for frequency etiquette and `references/emission-classes.md` for how modes map to emission classes.

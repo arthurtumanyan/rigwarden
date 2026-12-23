@@ -1,0 +1,98 @@
+{
+  "format": "rigwarden-contest/1",
+  "id": "example-contest",
+  "title": "Example only: copy this file, rename it and fill it in from the contest rules",
+  "adif_contest_id": "EXAMPLE",
+  "cabrillo_contest": "EXAMPLE",
+  "bands": [
+    "80m",
+    "40m",
+    "20m"
+  ],
+  "modes": [
+    "CW",
+    "SSB"
+  ],
+  "dupe": "band_mode",
+  "exchange": {
+    "sent": [
+      {
+        "name": "rst",
+        "kind": "rst",
+        "width": 3
+      },
+      {
+        "name": "serial",
+        "kind": "serial",
+        "width": 6,
+        "zero_pad": 3
+      }
+    ],
+    "rcvd": [
+      {
+        "name": "rst",
+        "kind": "rst",
+        "width": 3
+      },
+      {
+        "name": "serial",
+        "kind": "serial",
+        "width": 6,
+        "zero_pad": 3
+      }
+    ]
+  },
+  "points": [
+    {
+      "if": {
+        "same_country": true
+      },
+      "points": 1
+    },
+    {
+      "if": {
+        "same_continent": false,
+        "band_in": [
+          "80m"
+        ]
+      },
+      "points": 4
+    },
+    {
+      "if": {
+        "same_continent": false
+      },
+      "points": 2
+    },
+    {
+      "points": 1
+    }
+  ],
+  "multipliers": [
+    {
+      "name": "country",
+      "value": "country",
+      "per": "band_mode"
+    },
+    {
+      "name": "prefix",
+      "value": "wpx",
+      "per": "contest"
+    }
+  ],
+  "score": "points_times_multipliers",
+  "cabrillo_transmitter_id": false,
+  "sources": [
+    "the contest's rules page, with the date you checked it"
+  ],
+  "notes": [
+    "Put the finished file in the directory named by contest_dir in the station config; ids must be unique.",
+    "bands use ADIF band names; modes match the ADIF MODE or SUBMODE of a QSO (CW, SSB, RTTY, FT8, FT4 and so on).",
+    "dupe: band means a station may be worked once per band; band_mode once per band and mode class (CW, phone, digital).",
+    "Exchange field kinds: rst, serial, cq_zone, itu_zone_or_hq, grid4, text. width and zero_pad shape the Cabrillo QSO line.",
+    "points: the first rule whose conditions all hold gives the points; the last rule has no conditions. Conditions: same_country, same_continent, both_continent (a continent code), band_in (a list), same_exchange (a field name: received equals sent), rcvd_text (a field name: received is not a number). A rule may give distance points instead: {\"distance\": {\"base\": 1, \"step_km\": 3000, \"field\": \"grid\"}}.",
+    "multipliers: value is country, wpx, rcvd:<field> or grid_field:<field>; per is band, band_mode or contest; only is any, number or text.",
+    "Rules that use countries or continents need cty_dat in the station config.",
+    "The score is the sum of QSO points times the number of multipliers."
+  ]
+}
