@@ -7,7 +7,9 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from .contest import BUILTIN_DIR
 from .licence import Profile, load_profile
+from .n1mm import DEFAULT_PORT as DEFAULT_N1MM_PORT
 from .rigctl import RigEndpoint
 from .rigs import KnownRadio, known_radio
 
@@ -36,6 +38,12 @@ class StationConfig:
     rigs: tuple[Rig, ...]
     wsjtx_host: str
     wsjtx_port: int
+    wsjtx_log_qsos: bool
+    n1mm_host: str | None
+    n1mm_port: int
+    n1mm_senders: tuple[str, ...]
+    cty_path: Path | None
+    contest_dirs: tuple[Path, ...]
     log_path: Path
     audit_path: Path
 
@@ -104,6 +112,36 @@ def load_config(path: Path | str) -> StationConfig:
     wsjtx_host = str(wsjtx.get("host", "127.0.0.1"))
     if wsjtx_host not in ("127.0.0.1", "::1"):
         raise ConfigError("the WSJT-X listener binds to loopback only")
+    log_qsos = wsjtx.get("log_qsos", False)
+    if not isinstance(log_qsos, bool):
+        raise ConfigError("wsjtx.log_qsos must be true or false")
+
+    n1mm = raw.get("n1mm")
+    n1mm_host, n1mm_port, senders = None, DEFAULT_N1MM_PORT, ()
+    if n1mm is not None:
+        if not isinstance(n1mm, dict):
+            raise ConfigError("n1mm must be an object")
+        n1mm_host = str(n1mm.get("host", "127.0.0.1"))
+        n1mm_port = int(n1mm.get("port", DEFAULT_N1MM_PORT))
+        senders = n1mm.get("senders", [])
+        if not isinstance(senders, list) or not all(isinstance(a, str) for a in senders):
+            raise ConfigError("n1mm.senders must be a list of IP addresses")
+        senders = tuple(senders)
+        if n1mm_host not in ("127.0.0.1", "::1") and not senders:
+            raise ConfigError("n1mm off loopback needs senders: the addresses of the logging computers")
+
+    def local_path(key: str) -> Path | None:
+        if key not in raw:
+            return None
+        value = Path(str(raw[key]))
+        return value if value.is_absolute() else base / value
+
+    cty_path = local_path("cty_dat")
+    if cty_path is not None and not cty_path.is_file():
+        raise ConfigError(f"cty_dat not found: {cty_path}")
+    contest_dir = local_path("contest_dir")
+    if contest_dir is not None and not contest_dir.is_dir():
+        raise ConfigError(f"contest_dir not found: {contest_dir}")
     data_dir = Path(raw.get("data_dir", base))
     return StationConfig(
         callsign=callsign,
@@ -113,6 +151,12 @@ def load_config(path: Path | str) -> StationConfig:
         rigs=tuple(rigs),
         wsjtx_host=wsjtx_host,
         wsjtx_port=int(wsjtx.get("port", 2237)),
+        wsjtx_log_qsos=log_qsos,
+        n1mm_host=n1mm_host,
+        n1mm_port=n1mm_port,
+        n1mm_senders=senders,
+        cty_path=cty_path,
+        contest_dirs=(BUILTIN_DIR,) + ((contest_dir,) if contest_dir else ()),
         log_path=data_dir / "qso-log.sqlite",
         audit_path=data_dir / "audit.jsonl",
     )

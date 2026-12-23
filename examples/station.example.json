@@ -11,6 +11,8 @@
     {"id": "vhf", "name": "2 m mobile", "rigctld": {"host": "127.0.0.1", "port": 4533}},
     {"id": "ht", "name": "Handheld on the APRS decoder", "known_radio": "yaesu-ft70d"}
   ],
-  "wsjtx": {"host": "127.0.0.1", "port": 2237},
+  "wsjtx": {"host": "127.0.0.1", "port": 2237, "log_qsos": true},
+  "n1mm": {"host": "127.0.0.1", "port": 12060},
+  "cty_dat": "/var/lib/rigwarden/cty.dat",
   "data_dir": "/var/lib/rigwarden"
 }

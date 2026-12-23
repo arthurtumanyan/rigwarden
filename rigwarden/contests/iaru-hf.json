@@ -1,0 +1,95 @@
+{
+  "format": "rigwarden-contest/1",
+  "id": "iaru-hf",
+  "title": "IARU HF World Championship",
+  "adif_contest_id": "IARU-HF",
+  "cabrillo_contest": "IARU-HF",
+  "bands": [
+    "160m",
+    "80m",
+    "40m",
+    "20m",
+    "15m",
+    "10m"
+  ],
+  "modes": [
+    "CW",
+    "SSB",
+    "AM",
+    "FM"
+  ],
+  "dupe": "band_mode",
+  "exchange": {
+    "sent": [
+      {
+        "name": "rst",
+        "kind": "rst",
+        "width": 3
+      },
+      {
+        "name": "zone",
+        "kind": "itu_zone_or_hq",
+        "width": 6
+      }
+    ],
+    "rcvd": [
+      {
+        "name": "rst",
+        "kind": "rst",
+        "width": 3
+      },
+      {
+        "name": "zone",
+        "kind": "itu_zone_or_hq",
+        "width": 6
+      }
+    ]
+  },
+  "points": [
+    {
+      "if": {
+        "rcvd_text": "zone"
+      },
+      "points": 1
+    },
+    {
+      "if": {
+        "same_exchange": "zone"
+      },
+      "points": 1
+    },
+    {
+      "if": {
+        "same_continent": false
+      },
+      "points": 5
+    },
+    {
+      "points": 3
+    }
+  ],
+  "multipliers": [
+    {
+      "name": "zone",
+      "value": "rcvd:zone",
+      "per": "band",
+      "only": "number"
+    },
+    {
+      "name": "hq",
+      "value": "rcvd:zone",
+      "per": "band",
+      "only": "text"
+    }
+  ],
+  "score": "points_times_multipliers",
+  "cabrillo_transmitter_id": false,
+  "sources": [
+    "https://contests.arrl.org/ContestRules/IARU-HF-Rules.pdf (checked 2026-12-23)"
+  ],
+  "notes": [
+    "Headquarters stations send their society abbreviation and IARU officials send AC, R1, R2 or R3 in place of a zone; both count one point and one multiplier per band.",
+    "Multipliers count per band, not per band and mode.",
+    "The Cabrillo QSO line follows the general Cabrillo 3.0 layout; the transmitter column is left off."
+  ]
+}

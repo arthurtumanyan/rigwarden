@@ -19,7 +19,7 @@ rigwarden = "rigwarden.__main__:main"
 include = ["rigwarden*"]
 
 [tool.setuptools.package-data]
-rigwarden = ["profiles/*.json"]
+rigwarden = ["profiles/*.json", "contests/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

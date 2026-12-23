@@ -1,0 +1,32 @@
+Israel:                   20:  39:  AS:   31.32:   -34.82:    -2.0:  4X:
+    4X,4Z;
+Fed. Rep. of Germany:     14:  28:  EU:   51.00:   -10.00:    -1.0:  DL:
+    DA,DB,DC,DD,DF,DG,DH,DJ,DK,DL;
+Armenia:                  21:  29:  AS:   40.40:   -44.90:    -4.0:  EK:
+    EK;
+Italy:                    15:  28:  EU:   42.82:   -12.58:    -1.0:  I:
+    I;
+Sicily:                   15:  28:  EU:   37.50:   -14.00:    -1.0:  *IT9:
+    IT9,IW9;
+Japan:                    25:  45:  AS:   36.40:  -138.38:    -9.0:  JA:
+    JA,JE,JF,JH;
+United States:            05:  08:  NA:   37.60:    91.87:     5.0:  K:
+    AA,K,N,W,=N2NL/MM(7),K0(4)[7],N0(4)[7],W0(4)[7];
+Hawaii:                   31:  61:  OC:   21.12:   157.48:    10.0:  KH6:
+    KH6,NH6,WH6,AH6;
+Wake Island:              31:  65:  OC:   19.28:  -166.63:   -12.0:  KH9:
+    KH9,NH9;
+Alaska:                   01:  01:  NA:   61.40:   148.87:     8.0:  KL:
+    AL,KL,NL,WL;
+Netherlands:              14:  27:  EU:   52.28:    -5.47:    -1.0:  PA:
+    PA,PB,PD,PE;
+European Russia:          16:  29:  EU:   53.65:   -41.37:    -4.0:  UA:
+    R,U;
+Asiatic Russia:           17:  30:  AS:   55.88:   -84.08:    -7.0:  UA9:
+    R9,U9,R0(19)[33],U0(19)[33],UA0(19)[33];
+Canada:                   05:  09:  NA:   44.35:    78.75:     5.0:  VE:
+    VA,VE;
+Mexico:                   06:  10:  NA:   21.32:   100.23:     6.0:  XE:
+    XE;
+Mongolia:                 23:  32:  AS:   46.77:  -102.17:    -7.0:  JT:
+    JT,JU,JV;

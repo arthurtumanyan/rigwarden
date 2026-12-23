@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<contactinfo>
+	<app>N1MM</app>
+	<contestname>CQWPXCW</contestname>
+	<contestnr>7</contestnr>
+	<timestamp>2026-05-30 14:05:31</timestamp>
+	<mycall>EK6AA</mycall>
+	<band>14</band>
+	<rxfreq>1402547</rxfreq>
+	<txfreq>1402547</txfreq>
+	<operator>EK6AA</operator>
+	<mode>CW</mode>
+	<call>K1ABC</call>
+	<countryprefix>K</countryprefix>
+	<wpxprefix>K1</wpxprefix>
+	<stationprefix>EK6AA</stationprefix>
+	<continent>NA</continent>
+	<snt>599</snt>
+	<sntnr>12</sntnr>
+	<rcv>599</rcv>
+	<rcvnr>345</rcvnr>
+	<gridsquare></gridsquare>
+	<exchange1></exchange1>
+	<section></section>
+	<comment></comment>
+	<qth></qth>
+	<name></name>
+	<power></power>
+	<misctext></misctext>
+	<zone>5</zone>
+	<prec></prec>
+	<ck>0</ck>
+	<ismultiplier1>1</ismultiplier1>
+	<ismultiplier2>0</ismultiplier2>
+	<ismultiplier3>0</ismultiplier3>
+	<points>6</points>
+	<radionr>1</radionr>
+	<run1run2>1</run1run2>
+	<RoverLocation></RoverLocation>
+	<RadioInterfaced>1</RadioInterfaced>
+	<NetworkedCompNr>0</NetworkedCompNr>
+	<IsOriginal>True</IsOriginal>
+	<NetBiosName>SHACK-PC</NetBiosName>
+	<IsRunQSO>0</IsRunQSO>
+	<StationName>SHACK-PC</StationName>
+	<ID>4f2a0c6e9b8d4e1fa7c3d5b6e8f90123</ID>
+	<IsClaimedQso>1</IsClaimedQso>
+	<oldtimestamp>2026-05-30 14:05:31</oldtimestamp>
+	<oldcall>K1ABC</oldcall>
+</contactinfo>

@@ -16,6 +16,10 @@ No code in this phase can key a transmitter. The rigctld client sends only comma
 | recent_decodes | WSJT-X decodes, marked untrusted |
 | space_weather | NOAA SWPC Kp and 10.7 cm flux with their age |
 | log_add, log_query, log_export_adi, log_import_adi | Local log, ADIF 3.1.7 |
+| contest_list, contest_start, contest_stop | Contest sessions from rule files |
+| contest_check | Dupe and new-multiplier check before working a station |
+| contest_score | QSOs, dupes, points, multipliers, claimed score, QSOs needing attention |
+| log_export_cabrillo | A contest session as a Cabrillo 3.0 log |
 | audit_tail | Hash-chained audit log of every call |
 
 ## Licence profiles
@@ -27,6 +31,16 @@ A profile lists segments, emission classes, power and bandwidth limits and the I
 - `template-cept-tr6101-visitor.json`: operating abroad under CEPT T/R 61-01.
 
 Print a digest for the pin with `python -m rigwarden profile-digest <profile>`.
+
+## Logging and contests
+
+QSOs reach the log three ways: `log_add`, WSJT-X QSO Logged messages (with `"log_qsos": true` in the `wsjtx` block) and N1MM-style contactinfo, contactreplace and contactdelete broadcasts from N1MM Logger+, DXLog.net and similar loggers (with an `n1mm` block; the default port is 12060). Both listeners only receive. QSOs from WSJT-X and N1MM are kept even when their contest exchange cannot be read; `contest_score` lists them under `unresolved`.
+
+During a contest session every QSO is checked for dupes, given the next serial number when the sender gave none, and scored. `log_export_cabrillo` writes the session as Cabrillo 3.0 and `log_export_adi` with `contest_session` writes its QSOs as ADIF with CONTEST_ID, STX, SRX, STX_STRING and SRX_STRING.
+
+A contest is a rule file (`rigwarden/contests/`, plus any `contest_dir` in the station config): bands, modes, the exchange both stations send, whether a station may be worked once per band or per band and mode, point rules and multipliers. Shipped: CQ WW CW and SSB, CQ WPX CW and SSB, IARU HF Championship, WW Digi. `examples/contest-template.json` explains the format.
+
+Contests that score by country (CQ WW, CQ WPX, IARU HF) need `cty_dat`: the path to AD1C's country file, cty.dat from country-files.com, which is not shipped.
 
 ## Radios
 
@@ -41,7 +55,7 @@ Any rig with a Hamlib backend works through rigctld; what it supports is read fr
 
 ## Tests
 
-`python -m pytest` runs the suite against a real `rigctld -m 1` dummy rig, a scripted fault-injecting rigctld, built WSJT-X datagrams and fixed SWPC payloads. Requires Hamlib utilities, pytest and hypothesis.
+`python -m pytest` runs the suite against a real `rigctld -m 1` dummy rig, a scripted fault-injecting rigctld, built and captured WSJT-X datagrams, N1MM contact documents, a cty.dat extract and fixed SWPC payloads. Requires Hamlib utilities, pytest and hypothesis. Set `RIGWARDEN_CTY_DAT` to a full cty.dat to check lookups against it as well.
 
 ## Still needs real hardware
 

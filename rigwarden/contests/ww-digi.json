@@ -1,0 +1,62 @@
+{
+  "format": "rigwarden-contest/1",
+  "id": "ww-digi",
+  "title": "World Wide Digi DX Contest",
+  "adif_contest_id": "WW-DIGI",
+  "cabrillo_contest": "WW-DIGI",
+  "bands": [
+    "160m",
+    "80m",
+    "40m",
+    "20m",
+    "15m",
+    "10m"
+  ],
+  "modes": [
+    "FT8",
+    "FT4"
+  ],
+  "dupe": "band",
+  "exchange": {
+    "sent": [
+      {
+        "name": "grid",
+        "kind": "grid4",
+        "width": 8
+      }
+    ],
+    "rcvd": [
+      {
+        "name": "grid",
+        "kind": "grid4",
+        "width": 8
+      }
+    ]
+  },
+  "points": [
+    {
+      "distance": {
+        "base": 1,
+        "step_km": 3000,
+        "field": "grid"
+      }
+    }
+  ],
+  "multipliers": [
+    {
+      "name": "field",
+      "value": "grid_field:grid",
+      "per": "band"
+    }
+  ],
+  "score": "points_times_multipliers",
+  "cabrillo_transmitter_id": true,
+  "sources": [
+    "https://ww-digi.com/rules/ (checked 2026-12-23)",
+    "https://ww-digi.com/cabrillo.htm (checked 2026-12-23)"
+  ],
+  "notes": [
+    "One point plus one for each full 3000 km between grid square centres, short path.",
+    "A station may be worked once per band, on FT4 or FT8."
+  ]
+}
