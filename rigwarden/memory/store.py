@@ -40,13 +40,33 @@ class ImageStore:
         path = self.images / f"{image_id}.img"
         meta_path = self.images / f"{image_id}.json"
         with self._lock:
+            now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
             if meta_path.exists():
-                return json.loads(meta_path.read_text(encoding="utf-8"))
-            record = {"id": image_id, "sha256": digest, "size": len(image),
-                      "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), **meta}
+                return self._seen_again(meta_path, meta, now)
+            record = {"id": image_id, "sha256": digest, "size": len(image), "created": now,
+                      "sources": [meta.get("source", "")], **meta}
             path.write_bytes(image)
             meta_path.write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")
             return record
+
+    @staticmethod
+    def _seen_again(meta_path: Path, meta: dict, now: str) -> dict:
+        """The same bytes stored again. A plan image that a radio later sends back becomes a
+        radio image: the radio holds it now. Every origin stays listed in sources."""
+        record = json.loads(meta_path.read_text(encoding="utf-8"))
+        source = meta.get("source", "")
+        sources = record.get("sources") or [record.get("source", "")]
+        changed = source not in sources
+        if changed:
+            sources.append(source)
+        record["sources"] = sources
+        if source == "radio" and record.get("source") != "radio":
+            record.update({k: v for k, v in meta.items() if k != "parent"})
+            record["read_from_radio"] = now
+            changed = True
+        if changed:
+            meta_path.write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")
+        return record
 
     def load(self, image_id: str) -> tuple[bytes, dict]:
         if not _ID.fullmatch(image_id or ""):

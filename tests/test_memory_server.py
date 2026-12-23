@@ -231,6 +231,8 @@ def test_ft70_write_then_verify(tmp_path):
     ports["/dev/ft70"] = FakeFt70(bytes(receiver.received), sending=True)
     checked = ok(server, "memory_verify", {"rig_id": "ft70", "image_id": result["image"]})
     assert checked["matches"] is True and checked["differing_bytes"] == 0 and checked["changes"] == []
+    listed = ok(server, "memory_channels", {"image_id": checked["backup"]})
+    assert listed["source"] == "radio"           # read from the radio, though first stored as the plan
 
     held = bytearray(receiver.received)
     FT70.apply(held, 900, None)                # the channel did not arrive
@@ -241,3 +243,17 @@ def test_ft70_write_then_verify(tmp_path):
 
     error, reason, _ = run(server, "memory_verify", {"rig_id": "k5", "image_id": result["image"]})
     assert error and "no programming cable" in reason
+
+
+def test_store_keeps_every_origin(tmp_path):
+    from rigwarden.memory.store import ImageStore
+    store = ImageStore(tmp_path)
+    plan = store.save(b"abc", {"radio": "r", "rig": "x", "source": "plan", "parent": "000000000000"})
+    assert plan["source"] == "plan" and plan["sources"] == ["plan"]
+    again = store.save(b"abc", {"radio": "r", "rig": "x", "source": "plan"})
+    assert again["sources"] == ["plan"]
+    radio = store.save(b"abc", {"radio": "r", "rig": "x", "source": "radio", "info": {"fw": "1"}})
+    assert radio["source"] == "radio" and radio["sources"] == ["plan", "radio"]
+    assert radio["info"] == {"fw": "1"} and "read_from_radio" in radio and radio["id"] == plan["id"]
+    assert store.load(plan["id"])[1]["source"] == "radio"
+    assert store.save(b"abc", {"radio": "r", "source": "plan"})["source"] == "radio"
