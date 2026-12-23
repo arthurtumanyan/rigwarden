@@ -113,7 +113,7 @@ class QsoLog:
 
     def export_adi(self) -> str:
         out = [f"Exported by rigwarden\n<ADIF_VER:{len(ADIF_VERSION)}>{ADIF_VERSION}"
-               f"<PROGRAMID:10>rigwarden<EOH>\n"]
+               f"<PROGRAMID:9>rigwarden<EOH>\n"]
         for row in self.query(limit=1000000):
             parts = [_field("BAND", row["band"])]
             for name, tag in ADIF_FIELDS.items():

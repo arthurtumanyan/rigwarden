@@ -35,7 +35,7 @@ def test_adi_round_trip(tmp_path):
     log.add(qso())
     log.add(qso(call="EK6AA", freq_mhz=7.074, comment="first QSO: tnx"))
     adi = log.export_adi()
-    assert "<ADIF_VER:5>3.1.7" in adi
+    assert "<ADIF_VER:5>3.1.7<PROGRAMID:9>rigwarden<EOH>" in adi
     records = parse_adi(adi)
     assert len(records) == 2
     by_call = {r["CALL"]: r for r in records}
