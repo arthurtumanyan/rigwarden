@@ -1,0 +1,366 @@
+{
+ "format": "rigwarden-radio/1",
+ "id": "anytone-d878uv2",
+ "vendor": "AnyTone",
+ "model": "AT-D878UVII",
+ "notes": [
+  "Channels 1-4000 only: zones, scan lists, contacts, radio IDs and settings are read to check references and never written.",
+  "FM channels can be added and edited. DMR channels can be renamed and retuned, but new DMR channels need a contact, colour code and time slot: make those on the radio or with its own software.",
+  "A channel that is in a zone or a scan list is not cleared; take it out first. A new channel is in no zone until you add it.",
+  "The codeplug layout follows qdmr's documentation of the D878UVII; check a backup against the radio before the first write.",
+  "CHIRP has no driver for this radio, so exported .img files are for rigwarden only; CSV export works."
+ ],
+ "sources": [
+  "qdmr lib/d868uv_codeplug.hh, lib/d878uv_codeplug.hh, lib/anytone_codeplug.cc, lib/anytone_interface.cc and doc/code/anytone_channel.txt (read for the protocol and memory map; no code copied)"
+ ],
+ "chirp": {},
+ "protocol": {
+  "name": "anytone",
+  "baud": 115200,
+  "models": [
+   "D878UV2"
+  ],
+  "segments": [
+   {
+    "name": "channel_bitmap",
+    "image": 512000,
+    "radio": 38540544,
+    "size": 512,
+    "writable": true
+   },
+   {
+    "name": "zone_bitmap",
+    "image": 512512,
+    "radio": 38540032,
+    "size": 32
+   },
+   {
+    "name": "scan_list_bitmap",
+    "image": 640544,
+    "radio": 38540096,
+    "size": 32
+   },
+   {
+    "name": "channels",
+    "image": 0,
+    "radio": 8388608,
+    "item_size": 64,
+    "count": 4000,
+    "per_bank": 128,
+    "bank_stride": 262144,
+    "enabled_by": "channel_bitmap",
+    "writable": true
+   },
+   {
+    "name": "channel_extensions",
+    "image": 256000,
+    "radio": 8396800,
+    "item_size": 64,
+    "count": 4000,
+    "per_bank": 128,
+    "bank_stride": 262144,
+    "enabled_by": "channel_bitmap",
+    "writable": true
+   },
+   {
+    "name": "zones",
+    "image": 512544,
+    "radio": 16777216,
+    "item_size": 512,
+    "count": 250,
+    "enabled_by": "zone_bitmap"
+   },
+   {
+    "name": "scan_lists",
+    "image": 640576,
+    "radio": 17301504,
+    "item_size": 512,
+    "count": 250,
+    "per_bank": 16,
+    "bank_stride": 262144,
+    "enabled_by": "scan_list_bitmap"
+   }
+  ]
+ },
+ "image": {
+  "size": 768576
+ },
+ "rx_ranges_hz": [
+  [
+   136000000,
+   174000000
+  ],
+  [
+   400000000,
+   480000000
+  ]
+ ],
+ "tx_ranges_hz": [
+  [
+   136000000,
+   174000000
+  ],
+  [
+   400000000,
+   480000000
+  ]
+ ],
+ "channels": {
+  "first": 1,
+  "count": 4000,
+  "tables": {
+   "record": {
+    "offset": 0,
+    "stride": 64
+   },
+   "extension": {
+    "offset": 256000,
+    "stride": 64
+   },
+   "bitmap": {
+    "offset": 512000,
+    "bit_stride": 1
+   }
+  },
+  "empty_when": [
+   {
+    "bits": {
+     "table": "bitmap",
+     "byte": 0
+    },
+    "equals": 0
+   }
+  ],
+  "create": [
+   {
+    "fill": 0,
+    "table": "record",
+    "size": 64
+   },
+   {
+    "fill": 0,
+    "table": "extension",
+    "size": 64
+   },
+   {
+    "bits": {
+     "byte": 27,
+     "width": 8
+    },
+    "value": 255
+   },
+   {
+    "bits": {
+     "byte": 28,
+     "width": 8
+    },
+    "value": 255
+   },
+   {
+    "bits": {
+     "table": "bitmap",
+     "byte": 0
+    },
+    "value": 1
+   }
+  ],
+  "clear": [
+   {
+    "bits": {
+     "table": "bitmap",
+     "byte": 0
+    },
+    "value": 0
+   }
+  ],
+  "refuse_clear_if": [
+   {
+    "references": {
+     "offset": 512544,
+     "groups": 250,
+     "group_stride": 512,
+     "count": 250,
+     "size": 2,
+     "endian": "little",
+     "free": 65535,
+     "mask": 65535
+    },
+    "reason": "it is in a zone; take it out of the zone first"
+   },
+   {
+    "references": {
+     "offset": 640608,
+     "groups": 250,
+     "group_stride": 512,
+     "count": 50,
+     "size": 2,
+     "endian": "little",
+     "free": 65535,
+     "mask": 65535
+    },
+    "reason": "it is in a scan list; take it out of the scan list first"
+   }
+  ],
+  "freq": {
+   "at": 0,
+   "size": 4,
+   "type": "bcd",
+   "endian": "big",
+   "unit_hz": 10
+  },
+  "tx": {
+   "scheme": "offset",
+   "offset": {
+    "at": 4,
+    "size": 4,
+    "type": "bcd",
+    "endian": "big",
+    "unit_hz": 10
+   },
+   "duplex": {
+    "byte": 8,
+    "shift": 6,
+    "width": 2
+   },
+   "values": {
+    "": 0,
+    "+": 1,
+    "-": 2
+   },
+   "inhibit": {
+    "byte": 9,
+    "shift": 5
+   }
+  },
+  "mode": {
+   "fields": {
+    "kind": {
+     "byte": 8,
+     "shift": 0,
+     "width": 2
+    },
+    "wide": {
+     "byte": 8,
+     "shift": 4
+    }
+   },
+   "values": {
+    "FM": [
+     {
+      "kind": 0,
+      "wide": 1
+     },
+     {
+      "kind": 2,
+      "wide": 1
+     }
+    ],
+    "NFM": [
+     {
+      "kind": 0,
+      "wide": 0
+     },
+     {
+      "kind": 2,
+      "wide": 0
+     }
+    ],
+    "DMR": [
+     {
+      "kind": 1
+     },
+     {
+      "kind": 3
+     }
+    ]
+   },
+   "read_only": [
+    "DMR"
+   ]
+  },
+  "tones": {
+   "scheme": "type_index",
+   "dcs": "standard",
+   "tx_type": {
+    "byte": 9,
+    "shift": 2,
+    "width": 2
+   },
+   "rx_type": {
+    "byte": 9,
+    "shift": 0,
+    "width": 2
+   },
+   "types": {
+    "none": 0,
+    "ctcss": 1,
+    "dcs": 2
+   },
+   "tx_ctcss": {
+    "byte": 10,
+    "width": 8
+   },
+   "rx_ctcss": {
+    "byte": 11,
+    "width": 8
+   },
+   "ctcss_index_offset": 1,
+   "tx_dcs": {
+    "at": 12,
+    "size": 2,
+    "endian": "little"
+   },
+   "rx_dcs": {
+    "at": 14,
+    "size": 2,
+    "endian": "little"
+   },
+   "inverted_add": 512,
+   "squelch": {
+    "bits": {
+     "byte": 25,
+     "shift": 4,
+     "width": 3
+    },
+    "tone": 1,
+    "carrier": 0
+   }
+  },
+  "name": {
+   "table": "record",
+   "at": 35,
+   "length": 16,
+   "pad": 0,
+   "charset": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+  },
+  "power": {
+   "bits": {
+    "byte": 8,
+    "shift": 2,
+    "width": 2
+   },
+   "levels": [
+    {
+     "name": "Low",
+     "watts": 1.0,
+     "value": 0
+    },
+    {
+     "name": "Mid",
+     "watts": 2.5,
+     "value": 1
+    },
+    {
+     "name": "High",
+     "watts": 5.0,
+     "value": 2
+    },
+    {
+     "name": "Turbo",
+     "watts": 7.0,
+     "value": 3
+    }
+   ]
+  }
+ }
+}

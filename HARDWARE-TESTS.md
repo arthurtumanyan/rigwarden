@@ -7,7 +7,7 @@ Do these with the FTdx-3000 transmit path made impossible first: PTT line discon
 3. **Meters:** `station_status` meters while receiving: STRENGTH moves with signals; SWR, ALC and RFPOWER_METER_WATTS read zero on receive. Record the values.
 4. **PTT reporting:** with the radio keyed by hand into a dummy load at minimum power, `station_status` shows ptt 1 and `tune_rx` is refused. Unkey.
 5. **WSJT-X link:** WSJT-X UDP server set to 127.0.0.1:2237; `station_status` shows a heartbeat age and `recent_decodes` matches the Band Activity window.
-6. **Handhelds:** confirm each radio's model and firmware, and record the jack pinout for audio into the sound card. Note the AnyTone model: it decides whether a memory definition can be written for it.
+6. **Handhelds:** confirm each radio's model and firmware, and record the jack pinout for audio into the sound card.
 7. **Live SWPC:** `space_weather` returns Kp and flux with a small age (the parser has only been tested on saved payloads).
 8. **WSJT-X logging:** with `log_qsos` on, log a QSO in WSJT-X (Log QSO, OK); it appears once in `log_query` with the same call, time, frequency and report. Repeat in a WW Digi session with WSJT-X in WW Digi mode and check the exchange in `contest_score`.
 9. **N1MM logging:** N1MM Logger+ (or DXLog.net) broadcasting contacts to the rigwarden host on 12060: log, edit and delete a contact in a CQ WPX session; `log_query` follows each step and the serials match N1MM's.
@@ -17,6 +17,7 @@ Do these with the FTdx-3000 transmit path made impossible first: PTT line discon
 12. **UV-K5 write:** with `memory.write` true, plan one change on an unused channel and confirm the code; the answer says verified and the radio restarts. The channel shows on the radio, and a new backup compared with `memory_diff` differs only there. Record the firmware version.
 13. **UV-5R write:** the same, then turn the radio off and on, back up and compare; menu settings unchanged. Record the identification bytes and firmware version from `memory_backup`.
 14. **FT-70D write:** ADMS mode with the radio plugged directly into the computer, press MODE until -WAIT-, then confirm the write; `memory_verify` with the written image (press BAND) reports matches true. Banks and the priority channel unchanged; a plan that clears a bank member is refused.
-15. **Refusals:** a plan with a channel transmitting outside the licence profile is blocked; declining the confirmation or typing a wrong code writes nothing.
+15. **D878UVII:** `radio-read anytone-d878uv2 <port> d878.img` (expect a minute or two); the channel list matches the radio and the CPS, including the CTCSS and DCS codes. Add one FM channel in a free slot, write, check it on the radio, then clear it; a channel in a zone is refused. Record the firmware version from the read.
+16. **Refusals:** a plan with a channel transmitting outside the licence profile is blocked; declining the confirmation or typing a wrong code writes nothing.
 
 Save the output of each step under `evidence/` with the date.

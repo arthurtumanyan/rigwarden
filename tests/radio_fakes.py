@@ -163,3 +163,57 @@ class FakeFt70(FakePort):
         self.received += data
         if before < self.blocks[0] <= len(self.received):
             self.output += b"\x06"
+
+
+class FakeAnytone(FakePort):
+    """An AnyTone DMR radio: program mode, identification, then 16-byte reads and writes
+    in a sparse memory that reads as 0xFF where nothing was written."""
+
+    def __init__(self, model: str = "D878UV2", version: str = "V100"):
+        super().__init__()
+        self.model, self.version = model, version
+        self.memory: dict[int, bytes] = {}
+        self.buffer = bytearray()
+        self.program = False
+        self.writes: list[int] = []
+
+    def peek(self, addr: int, size: int) -> bytes:
+        return b"".join(self.memory.get(a, b"\xff" * 16) for a in range(addr, addr + size, 16))
+
+    def poke(self, addr: int, data: bytes) -> None:
+        for i in range(0, len(data), 16):
+            self.memory[addr + i] = bytes(data[i:i + 16])
+
+    def write(self, data: bytes):
+        self.buffer += data
+        buf = self.buffer
+        while buf:
+            if not self.program:
+                if bytes(buf[:7]) != b"PROGRAM":
+                    return
+                del buf[:7]
+                self.program = True
+                self.output += b"QX\x06"
+            elif buf[0] == 0x02:
+                del buf[:1]
+                self.output += (b"I" + self.model.encode().ljust(7, b"\x00") + b"\x07"
+                                + self.version.encode().ljust(6, b"\x00") + b"\x06")
+            elif bytes(buf[:3]) == b"END":
+                del buf[:3]
+                self.program = False
+                self.output += b"\x06"
+            elif buf[0] == ord("R") and len(buf) >= 6:
+                addr = int.from_bytes(buf[1:5], "big")
+                del buf[:6]
+                body = addr.to_bytes(4, "big") + b"\x10" + self.peek(addr, 16)
+                self.output += b"W" + body + bytes([sum(body) & 0xFF, 0x06])
+            elif buf[0] == ord("W") and len(buf) >= 24:
+                frame = bytes(buf[:24])
+                del buf[:24]
+                addr = int.from_bytes(frame[1:5], "big")
+                assert sum(frame[1:22]) & 0xFF == frame[22] and frame[23] == 0x06
+                self.poke(addr, frame[6:22])
+                self.writes.append(addr)
+                self.output += b"\x06"
+            else:
+                return
