@@ -1,0 +1,16 @@
+21:25:39 BACKUP started: press BAND now
+21:25:57 backup {"image": "59e1ce7f80b1", "radio": "yaesu-ft70d", "info": {}, "used_channels": 1, "undecodable": []}
+21:25:57 plan {"id": "cadb59b5", "rig": "ht", "radio": "yaesu-ft70d", "base": "59e1ce7f80b1", "image": "e55947008aad", "changes": [{"number": 900, "change": "added", "before": null, "after": {"number": 900, "freq_hz": 162550000, "name": "RWTEST", "duplex": "", "offset_hz": 0, "mode": "FM", "tx_tone": "", "rx_tone": "", "power": "Low", "skip": false, "tx_hz": 162550000}, "fields": [], "transmit": "the FT-70D cannot transmit on 162550000 Hz"}], "problems": [], "warnings": ["channel 1 (unchanged) transmits outside the licence: phone from 144992000 Hz to 145008000 Hz is not inside a segment that Template for a national licence (refuses everything until filled in) allows for phone"], "created": 1798046757.0600312, "writable": true}
+21:25:57 CONFIRM:
+Write 1 channel change(s) to Yaesu FT-70D (ht, /dev/serial/by-id/usb-26aa_001b_000000000000-if00):
+  900: added 162.5500 MHz FM TX 162.5500 'RWTEST'
+Put the radio in clone mode and set it to receive before you confirm.
+Type EDFA to write, or decline.
+21:25:57 WAITING for code.txt
+21:28:00 WAITING for go-write
+21:28:04 WRITE started
+21:29:06 write {"blocks_written": 2, "verified": false, "image": "e55947008aad", "changes": 1, "next": "the radio did not confirm the data; read it back with memory_verify (Yaesu: put the radio in clone mode and start sending on it)"}
+21:29:06 WAITING for go-verify
+21:29:32 VERIFY started: press BAND now
+21:29:47 verify {"image": "e55947008aad", "backup": "e55947008aad", "matches": true, "differing_bytes": 0, "changes": []}
+21:29:47 DONE matches=True

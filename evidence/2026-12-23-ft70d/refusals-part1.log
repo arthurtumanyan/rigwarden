@@ -1,0 +1,29 @@
+21:48:00 WAITING for go-backup1
+21:48:03 BACKUP 1 started: press BAND now
+21:48:54 memory_backup ok: {"image":"9f332a7efb14","radio":"yaesu-ft70d","info":{},"used_channels":1,"undecodable":[]}
+21:48:54 memory_plan ok: {"id":"5a01d33d","rig":"ht","radio":"yaesu-ft70d","base":"9f332a7efb14","image":"4477bd65b6cb","changes":[{"number":900,"change":"added","before":null,"after":{"number":900,"freq_hz":145500000,"name":"TXTEST","duplex":"","offset_hz":0,"mode":"FM","tx_tone":"","rx_tone":"","power":"Low","skip":false,"tx_hz":145500000},"fields":[],"transmit":"phone from 145492000 Hz to 145508000 Hz is not inside a segment that Template for a national licence (refuses everything until filled in) allows for phone"}],"problems":["channel 900: transmit not allowed: phone from 145492000 Hz to 145508000 Hz is not insi
+Tool 'memory_write' failed: 'Error executing tool memory_write: the plan has problems: channel 900: transmit not allowed: phone from 145492000 Hz to 145508000 Hz is not inside a segment that Template for a national licence (refuses everything until filled in) allows for phone'
+21:48:54 memory_write ERROR: Error executing tool memory_write: the plan has problems: channel 900: transmit not allowed: phone from 145492000 Hz to 145508000 Hz is not inside a segment that Template for a national licence (refuses everything until filled in) allows for phone
+21:48:54 memory_plan ok: {"id":"c40075f4","rig":"ht","radio":"yaesu-ft70d","base":"9f332a7efb14","image":"e55947008aad","changes":[{"number":900,"change":"added","before":null,"after":{"number":900,"freq_hz":162550000,"name":"RWTEST","duplex":"","offset_hz":0,"mode":"FM","tx_tone":"","rx_tone":"","power":"Low","skip":false,"tx_hz":162550000},"fields":[],"transmit":"the FT-70D cannot transmit on 162550000 Hz"}],"problems":[],"warnings":["channel 1 (unchanged) transmits outside the licence: phone from 144992000 Hz to 145008000 Hz is not inside a segment that Template for a national licence (refuses everything until fill
+21:48:54 ELICITATION (answering 0000):
+Write 1 channel change(s) to Yaesu FT-70D (ht, /dev/serial/by-id/usb-26aa_001b_000000000000-if00):
+  900: added 162.5500 MHz FM TX 162.5500 'RWTEST'
+Put the radio in clone mode and set it to receive before you confirm.
+Type 7C83 to write, or decline.
+Tool 'memory_write' failed: 'Error executing tool memory_write: the operator did not confirm the write; nothing was written, and the plan is discarded'
+21:48:54 memory_write ERROR: Error executing tool memory_write: the operator did not confirm the write; nothing was written, and the plan is discarded
+Tool 'memory_write' failed: 'Error executing tool memory_write: no plan c40075f4 (plans last 60 minutes); make it again'
+21:48:54 memory_write ERROR: Error executing tool memory_write: no plan c40075f4 (plans last 60 minutes); make it again
+21:48:54 memory_plan ok: {"id":"74ad397e","rig":"ht","radio":"yaesu-ft70d","base":"9f332a7efb14","image":"e55947008aad","changes":[{"number":900,"change":"added","before":null,"after":{"number":900,"freq_hz":162550000,"name":"RWTEST","duplex":"","offset_hz":0,"mode":"FM","tx_tone":"","rx_tone":"","power":"Low","skip":false,"tx_hz":162550000},"fields":[],"transmit":"the FT-70D cannot transmit on 162550000 Hz"}],"problems":[],"warnings":["channel 1 (unchanged) transmits outside the licence: phone from 144992000 Hz to 145008000 Hz is not inside a segment that Template for a national licence (refuses everything until fill
+21:48:54 ELICITATION (answering decline):
+Write 1 channel change(s) to Yaesu FT-70D (ht, /dev/serial/by-id/usb-26aa_001b_000000000000-if00):
+  900: added 162.5500 MHz FM TX 162.5500 'RWTEST'
+Put the radio in clone mode and set it to receive before you confirm.
+Type 26D4 to write, or decline.
+Tool 'memory_write' failed: 'Error executing tool memory_write: the operator did not confirm the write; nothing was written, and the plan is discarded'
+21:48:54 memory_write ERROR: Error executing tool memory_write: the operator did not confirm the write; nothing was written, and the plan is discarded
+21:48:54 RESULTS {"licence_plan_blocked": true, "licence_write_refused": true, "wrong_code_refused": true, "plan_discarded_after_wrong_code": true, "decline_refused": true}
+21:48:54 WAITING for go-backup2
+21:51:40 BACKUP 2 started: press BAND now
+Tool 'memory_backup' failed: 'Error executing tool memory_backup: nothing received: put the radio in clone mode and start sending'
+21:52:40 memory_backup ERROR: Error executing tool memory_backup: nothing received: put the radio in clone mode and start sending
