@@ -1,0 +1,20 @@
+21:33:22 server memory tools: ['memory_backup', 'memory_channels', 'memory_diff', 'memory_export', 'memory_plan', 'memory_radios', 'memory_verify', 'memory_write']
+21:33:22 WAITING for go-backup
+21:33:49 BACKUP started: press BAND now
+21:34:09 memory_backup ok: {"image":"e55947008aad","radio":"yaesu-ft70d","info":{},"used_channels":2,"undecodable":[]}
+21:34:09 memory_channels ok: {"image":"e55947008aad","radio":"yaesu-ft70d","source":"plan","channels":[{"number":1,"freq_hz":145000000,"name":"","duplex":"","offset_hz":0,"mode":"FM","tx_tone":"","rx_tone":"","power":"High","skip":false,"tx_hz":145000000},{"number":900,"freq_hz":162550000,"name":"RWTEST","duplex":"","offset_hz":0,"mode":"FM","tx_tone":"","rx_tone":"","power":"Low","skip":false,"tx_hz":162550000}],"undecodable":[]}
+21:34:09 memory_plan ok: {"id":"5dc29231","rig":"ht","radio":"yaesu-ft70d","base":"e55947008aad","image":"9f332a7efb14","changes":[{"number":900,"change":"cleared","before":{"number":900,"freq_hz":162550000,"name":"RWTEST","duplex":"","offset_hz":0,"mode":"FM","tx_tone":"","rx_tone":"","power":"Low","skip":false,"tx_hz":162550000},"after":null,"fields":[]}],"problems":[],"warnings":["channel 1 (unchanged) transmits outside the licence: phone from 144992000 Hz to 145008000 Hz is not inside a segment that Template for a national licence (refuses everything until filled in) allows for phone"],"created":1798047249.0274155,"writable":true}
+21:34:09 ELICITATION from server:
+Write 1 channel change(s) to Yaesu FT-70D (ht, /dev/serial/by-id/usb-26aa_001b_000000000000-if00):
+  900: clear (was 162.5500 MHz RWTEST)
+Put the radio in clone mode and set it to receive before you confirm.
+Type 8121 to write, or decline.
+21:34:09 WAITING for code.txt
+21:35:20 WAITING for go-write
+21:35:21 WRITE starting
+21:36:23 memory_write ok: {"blocks_written":2,"verified":false,"image":"9f332a7efb14","changes":1,"next":"the radio did not confirm the data; read it back with memory_verify (Yaesu: put the radio in clone mode and start sending on it)"}
+21:36:23 WAITING for go-verify
+21:37:12 VERIFY started: press BAND now
+21:37:57 memory_verify ok: {"image":"9f332a7efb14","backup":"9f332a7efb14","matches":true,"differing_bytes":0,"changes":[]}
+21:37:57 memory_diff ok: {"radio":"yaesu-ft70d","changes":[{"number":900,"change":"cleared","before":{"number":900,"freq_hz":162550000,"name":"RWTEST","duplex":"","offset_hz":0,"mode":"FM","tx_tone":"","rx_tone":"","power":"Low","skip":false,"tx_hz":162550000},"after":null,"fields":[]}]}
+21:37:57 DONE matches=True

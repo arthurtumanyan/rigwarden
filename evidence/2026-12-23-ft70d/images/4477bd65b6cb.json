@@ -1,0 +1,13 @@
+{
+ "created": "2026-12-23T17:48:54Z",
+ "id": "4477bd65b6cb",
+ "parent": "9f332a7efb14",
+ "radio": "yaesu-ft70d",
+ "rig": "ht",
+ "sha256": "4477bd65b6cb606125e4343def0ce3c41f47e7566bcfbfa934003303e411bedb",
+ "size": 65227,
+ "source": "plan",
+ "sources": [
+  "plan"
+ ]
+}

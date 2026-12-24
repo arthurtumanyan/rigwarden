@@ -1,0 +1,12 @@
+{
+  "callsign": "N0CALL",
+  "grid": "AA00aa",
+  "licence": {"profile": "~/rigwarden/rigwarden/profiles/template-national.json",
+              "sha256": "b34527097bfe2f3976980eb1bd168bf5f440947c26d11ebce0483db075525261"},
+  "station_max_power_w": 5,
+  "rigs": [
+    {"id": "ht", "name": "FT-70D", "known_radio": "yaesu-ft70d",
+     "memory": {"radio": "yaesu-ft70d", "port": "/dev/serial/by-id/usb-26aa_001b_000000000000-if00", "write": true}}
+  ],
+  "data_dir": "~/rigwarden-ft70d-test/data"
+}

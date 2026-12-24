@@ -1,0 +1,55 @@
+21:31:26 server memory tools: ['memory_backup', 'memory_channels', 'memory_diff', 'memory_export', 'memory_plan', 'memory_radios', 'memory_verify', 'memory_write']
+21:31:26 WAITING for go-backup
+21:32:46 BACKUP started: press BAND now
+Tool 'memory_backup' failed: 'Error executing tool memory_backup: the image read from the radio fails its checksum; read it again'
+21:33:11 memory_backup ERROR: Error executing tool memory_backup: the image read from the radio fails its checksum; read it again
+  + Exception Group Traceback (most recent call last):
+  |   File "~/rigwarden-ft70d-test/mcp_clear900.py", line 55, in <module>
+  |     asyncio.run(main())
+  |   File "/usr/lib/python3.12/asyncio/runners.py", line 194, in run
+  |     return runner.run(main)
+  |            ^^^^^^^^^^^^^^^^
+  |   File "/usr/lib/python3.12/asyncio/runners.py", line 118, in run
+  |     return self._loop.run_until_complete(task)
+  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |   File "/usr/lib/python3.12/asyncio/base_events.py", line 687, in run_until_complete
+  |     return future.result()
+  |            ^^^^^^^^^^^^^^^
+  |   File "~/rigwarden-ft70d-test/mcp_clear900.py", line 40, in main
+  |     async with Client(params, elicitation_callback=elicit) as client:
+  |   File "~/rigwarden/.venv/lib/python3.12/site-packages/mcp/client/client.py", line 598, in __aexit__
+  |     await self._exit_stack.__aexit__(exc_type, exc_val, exc_tb)
+  |   File "/usr/lib/python3.12/contextlib.py", line 754, in __aexit__
+  |     raise exc_details[1]
+  |   File "/usr/lib/python3.12/contextlib.py", line 737, in __aexit__
+  |     cb_suppress = await cb(*exc_details)
+  |                   ^^^^^^^^^^^^^^^^^^^^^^
+  |   File "/usr/lib/python3.12/contextlib.py", line 231, in __aexit__
+  |     await self.gen.athrow(value)
+  |   File "~/rigwarden/.venv/lib/python3.12/site-packages/mcp/client/stdio.py", line 226, in stdio_client
+  |     async with anyio.create_task_group() as tg:
+  |   File "~/rigwarden/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 871, in __aexit__
+  |     raise BaseExceptionGroup(
+  | BaseExceptionGroup: unhandled errors in a TaskGroup (1 sub-exception)
+  +-+---------------- 1 ----------------
+    | Exception Group Traceback (most recent call last):
+    |   File "~/rigwarden/.venv/lib/python3.12/site-packages/mcp/client/stdio.py", line 230, in stdio_client
+    |     yield read_stream, write_stream
+    |   File "/usr/lib/python3.12/contextlib.py", line 737, in __aexit__
+    |     cb_suppress = await cb(*exc_details)
+    |                   ^^^^^^^^^^^^^^^^^^^^^^
+    |   File "~/rigwarden/.venv/lib/python3.12/site-packages/mcp/client/session.py", line 537, in __aexit__
+    |     result = await self._task_group.__aexit__(exc_type, exc_val, exc_tb)
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |   File "~/rigwarden/.venv/lib/python3.12/site-packages/anyio/_backends/_asyncio.py", line 871, in __aexit__
+    |     raise BaseExceptionGroup(
+    | BaseExceptionGroup: unhandled errors in a TaskGroup (1 sub-exception)
+    +-+---------------- 1 ----------------
+      | Traceback (most recent call last):
+      |   File "~/rigwarden-ft70d-test/mcp_clear900.py", line 44, in main
+      |     b = await call(client, "memory_backup", {"rig_id": "ht"})
+      |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |   File "~/rigwarden-ft70d-test/mcp_clear900.py", line 34, in call
+      |     raise SystemExit(5)
+      | SystemExit: 5
+      +------------------------------------

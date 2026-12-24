@@ -1,0 +1,4 @@
+21:52:51 WAITING for go-backup
+21:54:57 BACKUP started: press BAND now
+21:55:15 ok: {"image":"9f332a7efb14","radio":"yaesu-ft70d","info":{},"used_channels":1,"undecodable":[]}
+21:55:15 DONE radio_unchanged=True
