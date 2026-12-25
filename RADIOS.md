@@ -21,6 +21,8 @@ Without the server, `python -m rigwarden radio-read yaesu-ft70d /dev/serial/by-i
 
 On Linux the FT-70D in ADMS mode shows up as a USB serial port (USB id 26aa:001b, driver cdc_acm, a ttyACM device); out of ADMS mode it shows up as 26aa:0001 with no serial port. The user needs to be in the `dialout` group. Name the port by its `/dev/serial/by-id/` path rather than ttyACM0: other radios on the same computer (an AnyTone, for one) also get ttyACM numbers, and the numbers change with the order of plugging in.
 
+The DM-1702 (USB id 0483:5780) shows up on Linux as a USB printer, `/dev/usb/lp0`, not as a serial port; use that path as `port`. It usually belongs to the `lp` group, so your user needs to be in it, and pyserial is not needed. Programming over this path has not been tried on other systems.
+
 Plug the radio directly into the computer. Through a USB hub the FT-70D was seen to receive nothing or to drop off the bus when BAND was pressed; on a port of the computer itself the same radio and cable read and wrote correctly.
 
 ## Station config
@@ -50,6 +52,8 @@ It vouches for that one radio. Another radio on the same cable needs its own che
 
 The protocols add their own checks. Where single blocks can be read (UV-K5, UV-5R, UV-82, D878UVII), only changed blocks are written, each is read first and must still match the backup, and bytes outside the writable area (settings, calibration) are never sent. The UV-K5 and the D878UVII are read back after writing. The UV-K5 and the UV-82 are written only when their firmware version is one the definition knows, or for the UV-82 one the operator vouched for in `memory.firmware`. The FT-70D takes a whole image, so its marker and checksum must be right.
 
+The DM-1702 is checked, written and read back in the same way as the D878UVII, but in whole 4 KB blocks, and only with V02 or L02 firmware: a write to a radio with L05 firmware is reported to have damaged it.
+
 ## Radios
 
 | Definition | Radio | Protocol | Channels | Notes |
@@ -57,6 +61,7 @@ The protocols add their own checks. Where single blocks can be read (UV-K5, UV-5
 | quansheng-uv-k5 | Quansheng UV-K5 (stock firmware) | quansheng-k5 | 1-200 | Turn the radio on before plugging in the cable |
 | baofeng-uv-5r | Baofeng UV-5R | baofeng-uv5r | 0-127 | Plug in the cable, then turn the radio on |
 | baofeng-uv-82 | Baofeng UV-82, UV-82C | baofeng-uv5r | 0-127 | As the UV-5R; a UV-82HP can be read but not written |
+| baofeng-dm1702 | Baofeng DM-1702 | baofeng-dm1702 | 1-372 | Existing channels only: FM in full, DMR renamed and retuned; channel 85 is left alone; not checked on a radio yet |
 | yaesu-ft70d | Yaesu FT-70D | yaesu-clone | 1-900 | ADMS mode; the radio starts each transfer: BAND to send, MODE to receive |
 | anytone-d878uv2 | AnyTone AT-D878UVII | anytone | 1-4000 | FM channels in full; DMR channels renamed and retuned only; zones and scan lists read, never written |
 
@@ -91,19 +96,22 @@ A definition is JSON with `"format": "rigwarden-radio/1"`. Offsets are bytes in 
 - `rx_ranges_hz`, `tx_ranges_hz`: where the radio receives and where it can transmit at all
 - `channels`:
   - `first`, `count`: memory numbers as the radio shows them
-  - `tables`: `record` and any other table, each `offset` and `stride`; stride 0 is one value for all channels; `bit_stride` makes a bitmap, one bit (or more) per channel
+  - `tables`: `record` and any other table, each `offset` and `stride`; stride 0 is one value for all channels; `runs` continues a split table elsewhere (`from`: channel index, `offset`); `bit_stride` makes a bitmap, one bit (or more) per channel
   - codecs: `num` = `at`, `size`, `type` (`uint` or `bcd`), `endian`, `unit_hz`, optional `steps_hz` to restore a step the unit cuts (6250 for frequencies kept in kHz); `bits` = `byte`, `shift`, `width`; both take `table` (default `record`)
   - `freq`: a num
-  - `tx`: `absolute` (`freq` num for the transmit frequency, all-FF means no transmit, `split_above_hz`) or `offset` (`offset` num, `duplex` bits, `values` for "", "+", "-", "split", optional `off` value whose offset equals the frequency or `inhibit` bits for a receive-only flag, `zero_offset_is_simplex`)
+  - `tx`: `absolute` (`freq` num for the transmit frequency, all-FF means no transmit, `split_above_hz`) or `offset` (`offset` num, `duplex` bits, `values` for "", "+", "-", "split", optional `off` value whose offset equals the frequency, `zero_offset_is_simplex`); either takes `inhibit` bits for a receive-only flag
   - `mode`, `skip`: `fields` (named bits) and `values` (each value one combination or a list; the first is written, any is recognised). Modes: FM, NFM, AM, NAM, DN, DMR; `mode.read_only` lists modes that are decoded and kept but never written to a new channel. Skip values: `skip` and `scan`
-  - `tones`: `code16` (16-bit tx/rx nums: values in `none` mean no tone, CTCSS as tenths of Hz from `ctcss_min`, DCS as list index + 1 with `reversed_add` for reversed), `flag_index` (code and type bits per direction, `types` for none, ctcss, dcs, dcs_reversed), `type_index` (type bits, a CTCSS index with `ctcss_index_offset` and a DCS num holding the octal code as binary, plus `inverted_add`, per direction; optional `squelch` bits set to `tone` or `carrier`) or `single_tone` (one tone index, one DCS index, a `mode` bits field with a `modes` list of [tx, rx] kinds, and `polarity`); `dcs` picks `standard` or `standard+645`
+  - `tones`: `code16` (16-bit tx/rx nums: values in `none` mean no tone, CTCSS as tenths of Hz from `ctcss_min`, DCS as list index + 1 with `reversed_add` for reversed), `flag_index` (code and type bits per direction, `types` for none, ctcss, dcs, dcs_reversed), `type_index` (type bits, a CTCSS index with `ctcss_index_offset` and a DCS num holding the octal code as binary, plus `inverted_add`, per direction; optional `squelch` bits set to `tone` or `carrier`), `bcd16` (16-bit tx/rx nums whose hex digits are the tone: 0885 is 88.5 Hz, 8023 is DCS 023, C023 the same reversed; `none` as in `code16`) or `single_tone` (one tone index, one DCS index, a `mode` bits field with a `modes` list of [tx, rx] kinds, and `polarity`); `dcs` picks `standard` or `standard+645`
   - `name`: `table`, `at`, `length`, `pad`, optional `tail` and `tail_fill`, `charset`, `upper`, and `also` operations when the name changes
   - `power`: `bits` and `levels` (`name`, `watts`, `value`)
   - `derived`: bits that follow the frequency (`from_freq` [low, high, value] rows and a `default`)
-  - `empty_when`: conditions (`bits` equals, `raw` bytes in a hex list, `num` in a list or equal to the channel index); any one means the slot is unused
-  - `create`, `clear`: operations (`fill` a table entry, set `bits`) for a new channel and for clearing one
+  - `empty_when`: conditions (`bits` equals, `raw` bytes in a hex list, `num` in a list, equal to the channel index or, with `at_most_index`, a channel count); any one means the slot is unused
+  - `create`, `clear`: operations (`fill` a table entry, set `bits`) for a new channel and for clearing one; or `edit_only`, the reason why channels can only be changed
+  - `locked`: channel numbers that are reported but never changed, each with the reason
   - `refuse_clear_if`: conditions with a `reason`, including `references` (slots pointing at channels, as banks, zones and scan lists hold; `groups` and `group_stride` for many lists)
 
 The `baofeng-uv5r` protocol takes `idents` (identification magics, tried in order), `write_ranges` and optional `firmware_markers`: when given, only a radio whose firmware version contains one of them is written. Use it where a model with another channel layout answers to the same magic.
 
 The `anytone` protocol takes `models` (as the radio identifies itself) and `segments`: each part of the radio's memory kept in the image, a plain block (`size`) or `count` items of `item_size` bytes (`per_bank` of them `bank_stride` apart), with `enabled_by` naming the bitmap segment that says which items exist, and `writable` for the segments a write may change.
+
+The `baofeng-dm1702` protocol takes `blocks`: the IDs of the radio's 4 KB codeplug blocks in image order, null where the image has none (the radio keeps a block at any address and its ID in the block's last byte); `writable`: the IDs a write may change; and `write_firmware`: the beginnings of the firmware versions it may write to.

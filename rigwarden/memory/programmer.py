@@ -24,7 +24,7 @@ from ..licence import Profile
 from ..licence import check_transmission as licence_check
 from .channel import Channel, ChannelError, channel_from_dict, from_chirp_csv, normalise, to_chirp_csv
 from .definition import BANDWIDTH_HZ, DefinitionError, RadioDefinition
-from .protocols import ProtocolError, open_serial, protocol_for
+from .protocols import ProtocolError, open_radio, protocol_for
 from .store import ImageStore, StoreError
 
 PLAN_TTL_S = 3600
@@ -71,7 +71,7 @@ def tx_verdict(ch: Channel, definition: RadioDefinition, profile: Profile,
 
 class Programmer:
     def __init__(self, rigs, definitions: dict[str, RadioDefinition], store: ImageStore,
-                 profile: Profile, station_max_power_w: float, open_port=open_serial, sleep=time.sleep):
+                 profile: Profile, station_max_power_w: float, open_port=open_radio, sleep=time.sleep):
         self.links = {rig.id: rig.memory for rig in rigs if rig.memory is not None}
         self.definitions = definitions
         self.store = store
@@ -346,8 +346,8 @@ def _diff(definition: RadioDefinition, a: bytes, b: bytes) -> list[dict]:
 
 def _slot_bytes(definition: RadioDefinition, image: bytes, number: int) -> bytes:
     index = number - definition.first
-    return b"".join(bytes(image[t.offset + index * t.stride:t.offset + index * t.stride + max(t.stride, 1)])
-                    for t in definition.tables.values())
+    starts = [(t.start(index), max(t.stride, 1)) for t in definition.tables.values()]
+    return b"".join(bytes(image[start:start + size]) for start, size in starts)
 
 
 def _describe(item: dict) -> str:

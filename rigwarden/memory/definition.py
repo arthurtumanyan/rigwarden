@@ -5,7 +5,8 @@ protocol, the image size, the frequency ranges, and for the channels:
 
 - ``tables``: blocks with one entry per channel (``offset``, ``stride``), such as
   the channel records, a name table or a flag table; a stride of 0 makes a single
-  value shared by all channels, such as a priority channel.
+  value shared by all channels, such as a priority channel; ``runs`` splits a table
+  into pieces at different places.
 - field codecs: ``num`` (an unsigned or BCD number with a unit in Hz) and ``bits``
   (``byte``, ``shift``, ``width`` within a table entry);
 - groups, each decoded and written as a unit: ``freq``, ``tx``, ``mode``,
@@ -14,7 +15,9 @@ protocol, the image size, the frequency ranges, and for the channels:
 - ``empty_when``, ``create`` and ``clear``: how an unused slot is recognised, what
   a new channel starts from and what clearing one writes;
 - ``refuse_clear_if``: references that must be removed on the radio before a
-  channel may be cleared.
+  channel may be cleared;
+- ``edit_only``: why channels may be changed but not added or cleared, and
+  ``locked``: channels that are left alone, each with the reason.
 
 An existing channel is edited group by group: a group is written only when its
 value changes, so bits the definition does not describe keep the radio's values.
@@ -44,11 +47,17 @@ class Table:
     offset: int
     stride: int
     bit_stride: int = 0   # for bitmaps: bits between channels; bits fields then count bits from the table start
+    runs: tuple[tuple[int, int], ...] = ()   # (first channel index, offset) of each piece of a split table
+
+    def start(self, index: int) -> int:
+        """Offset of a channel's entry."""
+        first, offset = next((run for run in reversed(self.runs) if run[0] <= index), (0, self.offset))
+        return offset + (index - first) * self.stride
 
     def end(self, count: int) -> int:
         if self.bit_stride:
             return self.offset + (count * self.bit_stride + 7) // 8
-        return self.offset + (count - 1) * self.stride + 1
+        return self.start(count - 1) + 1
 
 
 @dataclass(frozen=True)
@@ -141,8 +150,7 @@ class RadioDefinition:
     # Low-level access -------------------------------------------------------
 
     def _address(self, table: str, index: int, at: int) -> int:
-        t = self.tables[table]
-        return t.offset + index * t.stride + at
+        return self.tables[table].start(index) + at
 
     def _bit_address(self, bits: Bits, index: int) -> tuple[int, int]:
         table = self.tables[bits.table]
@@ -228,6 +236,8 @@ class RadioDefinition:
         index = self._index(number)
         if self.is_empty(image, index):
             return None
+        if str(number) in self.spec.get("locked", {}):
+            raise ChannelError(self.spec["locked"][str(number)])
         freq = self.read_hz(image, self.spec["freq"], index)
         duplex, offset = _decode_tx(self, image, index, freq)
         tx, rx = _decode_tones(self, image, index)
@@ -290,6 +300,8 @@ class RadioDefinition:
         """Write a channel into the image, or clear the slot when channel is None."""
         index = self._index(number)
         old = None if self.is_empty(image, index) else self.decode(image, number)
+        if "edit_only" in self.spec and (channel is None) != (old is None):
+            raise ChannelError(f"channel {number}: {self.spec['edit_only']}")
         if channel is None:
             if old is None:
                 return
@@ -430,6 +442,8 @@ def _decode_tones(d: RadioDefinition, image, index: int) -> tuple[Tone | None, T
             else:
                 out.append(None)
         return out[0], out[1]
+    if scheme == "bcd16":
+        return tuple(_bcd16_decode(d.read_num(image, _num(spec[k]), index), spec, dcs) for k in ("tx", "rx"))
     if scheme == "single_tone":
         mode = d.read_bits(image, _bits(spec["mode"]), index)
         pattern = spec["modes"][mode] if mode < len(spec["modes"]) else None
@@ -464,6 +478,20 @@ def _code16_decode(value: int, spec: dict, dcs: tuple[int, ...]) -> Tone | None:
     return Tone("dcs", dcs[i], reversed_) if 0 <= i < len(dcs) else None
 
 
+BCD16_DCS = {"8": False, "c": True}   # first digit of a stored DCS code: sent normal or reversed
+
+
+def _bcd16_decode(value: int, spec: dict, dcs: tuple[int, ...]) -> Tone | None:
+    digits = f"{value:04x}"
+    if value in spec["none"] or not digits[1:].isdigit():
+        return None
+    if digits[0] in BCD16_DCS:
+        code = int(digits[1:])
+        return Tone("dcs", code, BCD16_DCS[digits[0]]) if code in dcs else None
+    hz = round(int(digits) / 10, 1) if digits.isdigit() else 0
+    return Tone("ctcss", hz) if hz in CTCSS_TONES else None
+
+
 def _encode_tones(d: RadioDefinition, image: bytearray, index: int,
                   tx: Tone | None, rx: Tone | None) -> None:
     spec = d.spec["tones"]
@@ -483,6 +511,18 @@ def _encode_tones(d: RadioDefinition, image: bytearray, index: int,
                 value = int(round(tone.value * 10))
             else:
                 value = dcs_index(tone) + 1 + (spec["reversed_add"] if tone.reversed else 0)
+            d.write_num(image, _num(spec[key]), index, value)
+        return
+    if scheme == "bcd16":
+        for key, tone in (("tx", tx), ("rx", rx)):
+            if tone is None:
+                value = spec["none"][0]
+            elif tone.kind == "ctcss":
+                value = int(f"{round(tone.value * 10)}", 16)
+            else:
+                dcs_index(tone)
+                prefix = next(p for p, reversed_ in BCD16_DCS.items() if reversed_ == tone.reversed)
+                value = int(f"{prefix}{tone.value:03d}", 16)
             d.write_num(image, _num(spec[key]), index, value)
         return
     if scheme == "flag_index":
@@ -542,6 +582,8 @@ def _encode_tones(d: RadioDefinition, image: bytearray, index: int,
 
 def _decode_tx(d: RadioDefinition, image, index: int, freq: int) -> tuple[str, int]:
     spec = d.spec["tx"]
+    if "inhibit" in spec and d.read_bits(image, _bits(spec["inhibit"]), index):
+        return "off", 0
     if spec["scheme"] == "absolute":
         num = _num(spec["freq"])
         raw = d.read_raw(image, num, index)
@@ -553,8 +595,6 @@ def _decode_tx(d: RadioDefinition, image, index: int, freq: int) -> tuple[str, i
         if abs(tx - freq) > spec["split_above_hz"]:
             return "split", tx
         return ("+" if tx > freq else "-"), abs(tx - freq)
-    if "inhibit" in spec and d.read_bits(image, _bits(spec["inhibit"]), index):
-        return "off", 0
     offset = d.read_hz(image, _num(spec["offset"]), index)
     value = d.read_bits(image, _bits(spec["duplex"]), index)
     off = spec.get("off")
@@ -569,21 +609,21 @@ def _decode_tx(d: RadioDefinition, image, index: int, freq: int) -> tuple[str, i
 
 def _encode_tx(d: RadioDefinition, image: bytearray, index: int, ch: Channel) -> None:
     spec = d.spec["tx"]
+    if "inhibit" in spec:
+        d.write_bits(image, _bits(spec["inhibit"]), index, int(ch.duplex == "off"))
     if spec["scheme"] == "absolute":
         num = _num(spec["freq"])
-        tx = ch.tx_hz()
+        tx = ch.freq_hz if ch.duplex == "off" and "inhibit" in spec else ch.tx_hz()
         if tx is None:
             d.fill(image, num.table, index, num.at, num.size, 0xFF)
         else:
             d.write_hz(image, num, index, tx)
         return
     offset_num, duplex_bits = _num(spec["offset"]), _bits(spec["duplex"])
-    if "inhibit" in spec:
-        d.write_bits(image, _bits(spec["inhibit"]), index, int(ch.duplex == "off"))
-        if ch.duplex == "off":
-            d.write_bits(image, duplex_bits, index, spec["values"][""])
-            d.write_hz(image, offset_num, index, 0)
-            return
+    if "inhibit" in spec and ch.duplex == "off":
+        d.write_bits(image, duplex_bits, index, spec["values"][""])
+        d.write_hz(image, offset_num, index, 0)
+        return
     if ch.duplex == "off":
         d.write_bits(image, duplex_bits, index, spec["off"]["value"])
         d.write_hz(image, offset_num, index, ch.freq_hz)
@@ -603,6 +643,8 @@ def _condition(d: RadioDefinition, image, index: int, cond: dict) -> bool:
     if "num" in cond:
         num = _num(cond["num"])
         value = int.from_bytes(d.read_raw(image, num, index), num.endian)
+        if cond.get("at_most_index"):
+            return value <= index
         return value == index if cond.get("equals_index") else value in cond["in"]
     if "references" in cond:
         ref = cond["references"]
@@ -674,12 +716,14 @@ def parse_definition(raw: dict, path: Path | None = None) -> RadioDefinition:
     if not isinstance(raw, dict) or raw.get("format") != FORMAT:
         raise DefinitionError(f"{where}: format must be {FORMAT}")
     ch = _need(raw, "channels", where)
-    tables = {name: Table(int(t["offset"]), int(t.get("stride", 0)), int(t.get("bit_stride", 0)))
+    tables = {name: Table(int(t["offset"]), int(t.get("stride", 0)), int(t.get("bit_stride", 0)),
+                          tuple((int(r["from"]), int(r["offset"])) for r in t.get("runs", [])))
               for name, t in _need(ch, "tables", where).items()}
     if "record" not in tables:
         raise DefinitionError(f"{where}: channels.tables needs a record table")
     spec = {k: v for k, v in ch.items() if k not in ("first", "count", "tables")}
-    for key in ("freq", "tx", "mode", "tones", "name", "empty_when", "create", "clear"):
+    for key in ("freq", "tx", "mode", "tones", "name", "empty_when") + (
+            () if "edit_only" in spec else ("create", "clear")):
         _need(spec, key, f"{where} channels")
     spec["freq"] = _num(spec["freq"])
     spec["mode_read_only"] = tuple(spec["mode"].get("read_only", ()))
@@ -693,8 +737,8 @@ def parse_definition(raw: dict, path: Path | None = None) -> RadioDefinition:
             raise DefinitionError(f"{where}: skip needs the values skip and scan")
     if spec["tx"].get("scheme") not in ("absolute", "offset"):
         raise DefinitionError(f"{where}: tx.scheme must be absolute or offset")
-    if spec["tones"].get("scheme") not in ("code16", "flag_index", "type_index", "single_tone"):
-        raise DefinitionError(f"{where}: tones.scheme must be code16, flag_index, type_index or single_tone")
+    if spec["tones"].get("scheme") not in ("code16", "flag_index", "type_index", "bcd16", "single_tone"):
+        raise DefinitionError(f"{where}: tones.scheme must be code16, flag_index, type_index, bcd16 or single_tone")
     if spec["tones"].get("dcs", "standard") not in DCS_LISTS:
         raise DefinitionError(f"{where}: tones.dcs must be one of {', '.join(DCS_LISTS)}")
     levels = tuple(PowerLevel(p["name"], float(p["watts"]), int(p["value"]))

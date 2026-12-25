@@ -26,7 +26,7 @@ from .intake import LogIntake
 from .licence import check_transmission as licence_check
 from .memory.definition import load_definitions
 from .memory.programmer import Programmer, ProgrammingError
-from .memory.protocols import ProtocolError, open_serial
+from .memory.protocols import ProtocolError, open_radio
 from .memory.store import ImageStore
 from .n1mm import N1mmListener
 from .qsolog import LogError, Qso, QsoLog, band_for, parse_adi
@@ -52,7 +52,7 @@ class Station:
     """Holds the live connections that the tools share."""
 
     def __init__(self, config: StationConfig, listener: WsjtxListener, space_weather_fetch=None,
-                 n1mm: N1mmListener | None = None, open_port=open_serial):
+                 n1mm: N1mmListener | None = None, open_port=open_radio):
         self.config = config
         self.listener = listener
         self.n1mm = n1mm
