@@ -28,7 +28,7 @@ from .settings import SettingError, SettingField, parse_fields
 
 CHANNELS = "channels"
 MEMBER_KEYS = {"kind", "label", "of", "numbers", "table", "at", "size", "stride", "endian", "max", "add", "end",
-               "count_at", "free", "keep_mask", "shown", "note", "read_only"}
+               "count_at", "free", "keep_mask", "shown", "note", "read_only", "needed"}
 
 
 @dataclass(frozen=True)

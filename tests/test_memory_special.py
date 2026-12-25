@@ -103,7 +103,7 @@ def test_special_channels_overlap_nothing(definition):
     owners = {}
     for part in (definition, *definition.sets):
         for table, t in part.tables.items():
-            for at in range(t.offset, t.offset + part.count * t.stride):
+            for at in (t.start(i) + byte for i in range(part.count) for byte in range(t.stride)):
                 assert at not in owners, (part.special, table, owners.get(at))
                 owners[at] = (part.special and part.special.id, table)
     for item in definition.settings.values():

@@ -621,12 +621,13 @@ class BaofengDm1702(CloneProtocol):
     def __init__(self, params: dict, image_size: int, sleep=time.sleep):
         super().__init__(params, image_size, sleep)
         self.blocks = params["blocks"]
+        self.required = set(params["required"])
         self.writable = set(params["writable"])
         self.write_firmware = tuple(params["write_firmware"])
         if len(self.blocks) * self.SECTOR != image_size:
             raise ProtocolError("protocol blocks do not add up to the image size")
-        if not self.writable <= set(self.blocks):
-            raise ProtocolError("a writable block is not in the image")
+        if not self.writable | self.required <= set(self.blocks):
+            raise ProtocolError("a writable or required block is not in the image")
 
     def _acknowledge(self, port, what: str) -> None:
         if self._exchange(port, self.ACK, 1, what) != self.ACK:
@@ -696,8 +697,8 @@ class BaofengDm1702(CloneProtocol):
                 raise ProtocolError(f"the radio refused the data at {addr + pos:#08x}; the block at {addr:#08x} "
                                     "may be partly written")
 
-    def _find_blocks(self, port, model: str, sectors: range) -> dict[int, int]:
-        """Addresses of the image's blocks in the radio, by block ID."""
+    def _find_blocks(self, port, model: str, sectors: range, needed: set[int]) -> dict[int, int]:
+        """Addresses of the image's blocks in the radio, by block ID; the needed ones must be there."""
         found: dict[int, int] = {}
         for addr in sectors:
             block = self.read_memory(port, model, addr + self.SECTOR - 1, 1)[0]
@@ -707,7 +708,7 @@ class BaofengDm1702(CloneProtocol):
                 raise ProtocolError(f"the radio holds block {block:#04x} twice, at {found[block]:#08x} and "
                                     f"{addr:#08x}")
             found[block] = addr
-        missing = sorted(self.writable - set(found))
+        missing = sorted(needed - set(found))
         if missing:
             raise ProtocolError(f"the radio has no block {missing[0]:#04x}; its codeplug is laid out differently")
         return found
@@ -717,7 +718,7 @@ class BaofengDm1702(CloneProtocol):
         info, sectors = self._enter(port)
         image = bytearray(self.image_size)
         try:
-            found = self._find_blocks(port, info["model"], sectors)
+            found = self._find_blocks(port, info["model"], sectors, self.required)
             for number, block in enumerate(self.blocks):
                 if block in found:
                     start = number * self.SECTOR
@@ -748,7 +749,7 @@ class BaofengDm1702(CloneProtocol):
             if not found_info["firmware"].startswith(self.write_firmware):
                 raise ProtocolError(f"writing to firmware {found_info['firmware']} is not known to be safe; "
                                     "nothing was written")
-            found = self._find_blocks(port, model, sectors)
+            found = self._find_blocks(port, model, sectors, self.required | set(changed))
             for block, part in changed.items():
                 if self.read_sector(port, model, found[block]) != base[part]:
                     raise ProtocolError(f"the radio's block {block:#04x} no longer matches the backup; "
