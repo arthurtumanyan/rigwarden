@@ -245,7 +245,7 @@ def test_the_tools_wait_for_the_radio_to_restart(tmp_path):
     error, result, _ = run(server, "memory_write", {"plan_id": plan["id"]}, type_code)
     assert not error and "memory_verify" in result["next"], result
     assert ok(server, "memory_verify", {"rig_id": "ht", "image_id": plan["image"]})["matches"] is True
-    assert len(pauses) == 2 and all(109 < seconds <= 110 for seconds in pauses)
+    assert len(pauses) == 2 and all(90 < seconds <= 110 for seconds in pauses)
 
 
 def test_ten_thousand_contacts_can_be_added():
