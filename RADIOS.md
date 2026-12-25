@@ -81,7 +81,7 @@ What each image holds:
 | baofeng-uv-5r, baofeng-uv-82 | menu, both VFOs, DTMF and PTT-ID codes, power-on text | busy lock, PTT-ID | band limits, squelch thresholds, firmware texts | FM preset, DTMF control codes |
 | quansheng-uv-k5 | menu, side keys, scan lists, DTMF codes and contacts, FM presets, power-on text; the 14 VFOs as special channels | busy lock, reverse, PTT-ID, DTMF decoding, step, scan lists | transmit bands, scrambler | power-on password, calibration |
 | yaesu-ft70d | set mode, digital, scan, DTMF memories, priority channel, password; the 24 banks as a list; home, skip search and PMS channels as special channels | AMS or fixed mode, RF squelch, attenuator, bell, clock shift, name display, step, scan type, PR frequency | | VFO states, P1 and P2 keys, the reverse tone, pager and similar squelch types of a channel |
-| anytone-d878uv2 | none: its settings are not in the image | DMR contact, colour code, time slot, ID, lists and flags | | zones, scan lists |
+| anytone-d878uv2 | menu, keys, tones, both VFOs, APRS, alarms, DTMF, 2-tone and 5-tone codes, FM broadcast, power-on text and password; 21 lists: zones, scan lists, contacts, group lists, own IDs, roaming, messages, hot keys and more | DMR contact, colour code, time slot, ID, lists, APRS, signalling and flags | encryption, and the times whose unit is not certain | VFO tones; not in the image at all: encryption keys, call sign database, pictures, and the block with the frequency range, serial number and test mode |
 
 On a UV-5R with firmware before BFB291, voice prompts, tuning steps, squelch thresholds and band limits are stored differently and are left out.
 
@@ -107,7 +107,7 @@ The DM-1702 is checked, written and read back in the same way as the D878UVII, b
 | baofeng-uv-82 | Baofeng UV-82, UV-82C | baofeng-uv5r | 0-127 | As the UV-5R; a UV-82HP can be read but not written |
 | baofeng-dm1702 | Baofeng DM-1702 | baofeng-dm1702 | 1-372 | Existing channels only: FM in full, DMR renamed and retuned; channel 85 is left alone; not checked on a radio yet |
 | yaesu-ft70d | Yaesu FT-70D | yaesu-clone | 1-900 | ADMS mode; the radio starts each transfer: BAND to send, MODE to receive |
-| anytone-d878uv2 | AnyTone AT-D878UVII | anytone | 1-4000 | FM channels in full; DMR channels edited, not created; zones and scan lists read, never written |
+| anytone-d878uv2 | AnyTone AT-D878UVII | anytone | 1-4000 | Channels, lists and settings; a new DMR channel must name its contact, ID, colour code and time slot. The radio restarts when a transfer ends. Not checked on a radio yet |
 
 Each definition lists its notes and sources (`memory_radios`).
 
@@ -144,7 +144,7 @@ A definition is JSON with `"format": "rigwarden-radio/1"`. Offsets are bytes in 
   - codecs: `num` = `at`, `size`, `type` (`uint` or `bcd`), `endian`, `unit_hz`, optional `steps_hz` to restore a step the unit cuts (6250 for frequencies kept in kHz); `bits` = `byte`, `shift`, `width`; both take `table` (default `record`)
   - `freq`: a num
   - `tx`: `absolute` (`freq` num for the transmit frequency, all-FF means no transmit, `split_above_hz`) or `offset` (`offset` num, `duplex` bits, `values` for "", "+", "-", "split", optional `off` value whose offset equals the frequency, `zero_offset_is_simplex`); either takes `inhibit` bits for a receive-only flag
-  - `mode`, `skip`: `fields` (named bits) and `values` (each value one combination or a list; the first is written, any is recognised). Modes: FM, NFM, AM, NAM, DN, DMR; `mode.read_only` lists modes that are decoded and kept but never written to a new channel. Skip values: `skip` and `scan`
+  - `mode`, `skip`: `fields` (named bits) and `values` (each value one combination or a list; the first is written, any is recognised). Modes: FM, NFM, AM, NAM, DN, DMR; `mode.read_only` lists modes that are decoded and kept but never written to a new channel, `mode.needs` the extra fields that a channel must give when it is made in a mode or changed to it. Skip values: `skip` and `scan`
   - `tones`: `code16` (16-bit tx/rx nums: values in `none` mean no tone, CTCSS as tenths of Hz from `ctcss_min`, DCS as list index + 1 with `reversed_add` for reversed), `flag_index` (code and type bits per direction, `types` for none, ctcss, dcs, dcs_reversed), `type_index` (type bits, a CTCSS index with `ctcss_index_offset` and a DCS num holding the octal code as binary, plus `inverted_add`, per direction; optional `squelch` bits set to `tone` or `carrier`), `bcd16` (16-bit tx/rx nums whose hex digits are the tone: 0885 is 88.5 Hz, 8023 is DCS 023, C023 the same reversed; `none` as in `code16`) or `single_tone` (one tone index, one DCS index, a `mode` bits field with a `modes` list of [tx, rx] kinds, and `polarity`); `dcs` picks `standard` or `standard+645`
   - `name`: `table`, `at`, `length`, `pad`, optional `tail` and `tail_fill`, `charset`, `upper`, and `also` operations when the name changes
   - `power`: `bits` and `levels` (`name`, `watts`, `value`)
@@ -187,6 +187,6 @@ Declare only what is documented or what you have checked on the radio: back the 
 
 The `baofeng-uv5r` protocol takes `idents` (identification magics, tried in order), `write_ranges` and optional `firmware_markers`: when given, only a radio whose firmware version contains one of them is written. Use it where a model with another channel layout answers to the same magic.
 
-The `anytone` protocol takes `models` (as the radio identifies itself) and `segments`: each part of the radio's memory kept in the image, a plain block (`size`) or `count` items of `item_size` bytes (`per_bank` of them `bank_stride` apart), with `enabled_by` naming the bitmap segment that says which items exist, and `writable` for the segments a write may change.
+The `anytone` protocol takes `models` (as the radio identifies itself) and `segments`: each part of the radio's memory kept in the image, a plain block (`size`) or `count` items of `item_size` bytes (`item_step` apart in the radio unless that is their size, `per_bank` of them to a bank, banks `bank_stride` apart), and `writable` for the segments a write may change. `enabled_by` names the segment that says which entries are in use: a bitmap, or with `flag_bits` 8 a byte for each, where `flag_value` (default 1) means in use; an item holds `entries` of them (default 1). With `packed` the items are a table without gaps, as long as the number of entries in use and one more. Entries are written before the flags that bring them into use.
 
 The `baofeng-dm1702` protocol takes `blocks`: the IDs of the radio's 4 KB codeplug blocks in image order, null where the image has none (the radio keeps a block at any address and its ID in the block's last byte); `writable`: the IDs a write may change; and `write_firmware`: the beginnings of the firmware versions it may write to.

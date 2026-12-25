@@ -457,9 +457,14 @@ class Segment:
     """A part of the radio's memory kept in the image.
 
     A plain segment is ``size`` bytes at ``radio``. An item segment holds ``count``
-    items of ``item_size`` bytes, ``per_bank`` of them ``bank_stride`` apart; with
-    ``enabled_by`` only the items whose bit is set in that plain segment (a bitmap,
-    lowest bit first) are read."""
+    items of ``item_size`` bytes, ``item_step`` apart in the radio (their size unless
+    given) in banks of ``per_bank``, ``bank_stride`` apart.
+
+    ``enabled_by`` names the plain segment that says which entries are in use: a bitmap,
+    lowest bit first, or with ``flag_bits`` 8 one byte for each entry, where
+    ``flag_value`` means in use. Only the items that hold one are read; an item holds
+    ``entries`` of them. With ``packed`` the items follow the number of entries in use
+    instead, however these are numbered, and one more is read, which marks the end."""
     name: str
     image: int
     radio: int
@@ -468,7 +473,12 @@ class Segment:
     count: int = 0
     per_bank: int = 0
     bank_stride: int = 0
+    item_step: int = 0
     enabled_by: str = ""
+    flag_bits: int = 1
+    flag_value: int = 1
+    entries: int = 1
+    packed: bool = False
     writable: bool = False
 
     @property
@@ -482,7 +492,20 @@ class Segment:
             return self.radio + rel
         item, within = divmod(rel, self.item_size)
         per_bank = self.per_bank or self.count
-        return self.radio + (item // per_bank) * self.bank_stride + (item % per_bank) * self.item_size + within
+        step = self.item_step or self.item_size
+        return self.radio + (item // per_bank) * self.bank_stride + (item % per_bank) * step + within
+
+    def items(self, flags: bytes) -> list[int]:
+        """The items that hold an entry in use, given the content of the enabled_by segment."""
+        def in_use(entry: int) -> bool:
+            if self.flag_bits == 8:
+                return flags[entry] == self.flag_value
+            return flags[entry // 8] >> entry % 8 & 1 == self.flag_value
+
+        used = [entry for entry in range(self.count * self.entries) if in_use(entry)]
+        if self.packed:
+            return list(range(min(len(used) + 1, self.count)))
+        return sorted({entry // self.entries for entry in used})
 
 
 class Anytone(CloneProtocol):
@@ -504,7 +527,7 @@ class Anytone(CloneProtocol):
                 raise ProtocolError(f"segment {seg.name} runs past the end of the image")
             if seg.enabled_by and (seg.enabled_by not in names or names[seg.enabled_by].item_size):
                 raise ProtocolError(f"segment {seg.name}: enabled_by must name a plain segment")
-            if seg.item_size % self.BLOCK or seg.image % self.BLOCK or seg.length % self.BLOCK:
+            if not seg.packed and seg.item_size % self.BLOCK or seg.image % self.BLOCK or seg.length % self.BLOCK:
                 raise ProtocolError(f"segment {seg.name} is not aligned to {self.BLOCK} bytes")
         self._by_name = names
 
@@ -515,7 +538,7 @@ class Anytone(CloneProtocol):
         if reply[:1] != b"I" or reply[15] != 0x06:
             raise ProtocolError("unexpected identification")
         info = {"model": reply[1:8].rstrip(b"\x00 ").decode("latin-1"),
-                "version": reply[9:15].rstrip(b"\x00 ").decode("latin-1")}
+                "bands": reply[8], "version": reply[9:15].rstrip(b"\x00 ").decode("latin-1")}
         if info["model"] not in self.models:
             self._leave(port)
             raise ProtocolError(f"the radio says it is {info['model']}, not {' or '.join(self.models)}")
@@ -539,15 +562,14 @@ class Anytone(CloneProtocol):
 
     def _blocks(self, image: bytes | bytearray, seg: Segment):
         """Image offsets of the blocks of a segment that are in use."""
-        if not seg.item_size or not seg.enabled_by:
+        if not seg.enabled_by:
             return range(seg.image, seg.image + seg.length, self.BLOCK)
-        bitmap = self._by_name[seg.enabled_by]
-        offsets = []
-        for item in range(seg.count):
-            if image[bitmap.image + item // 8] >> (item % 8) & 1:
-                start = seg.image + item * seg.item_size
-                offsets.extend(range(start, start + seg.item_size, self.BLOCK))
-        return offsets
+        flags = self._by_name[seg.enabled_by]
+        items = seg.items(image[flags.image:flags.image + flags.size])
+        if seg.packed:
+            return range(seg.image, seg.image + len(items) * seg.item_size, self.BLOCK)
+        return [off for item in items
+                for off in range(seg.image + item * seg.item_size, seg.image + (item + 1) * seg.item_size, self.BLOCK)]
 
     def _segment_of(self, offset: int) -> Segment | None:
         for seg in self.segments:
@@ -569,20 +591,25 @@ class Anytone(CloneProtocol):
 
     def upload(self, port, base: bytes, image: bytes, info: dict) -> dict:
         port.timeout = self.timeout
+        read_in_base = {off for seg in self.segments for off in self._blocks(base, seg)}
+        # A block that only now comes into use is written even when it holds what the image
+        # has for unread blocks: the radio may hold something older there.
+        new = {off for seg in self.segments for off in self._blocks(image, seg)} - read_in_base
         changed = [off for off in range(0, self.image_size, self.BLOCK)
-                   if base[off:off + self.BLOCK] != image[off:off + self.BLOCK]]
+                   if off in new or base[off:off + self.BLOCK] != image[off:off + self.BLOCK]]
         for off in changed:
             seg = self._segment_of(off)
             if seg is None or not seg.writable:
                 raise ProtocolError(f"the edit changes image offset {off:#08x}, outside the writable "
                                     "segments; nothing was written")
-        read_in_base = {off for seg in self.segments for off in self._blocks(base, seg)}
+        # Entries before the flags that bring them into use, should the transfer break off.
+        changed.sort(key=lambda off: not self._segment_of(off).enabled_by)
         found = self._enter(port)
         try:
             backup = {key: info.get(key) for key in found}
             if found != backup:
-                raise ProtocolError(f"the radio reports {found['model']} {found['version']} but the backup came "
-                                    f"from {backup['model']} {backup['version']}; take a new backup")
+                raise ProtocolError(f"the radio reports {found} but the backup came from {backup}; "
+                                    "take a new backup")
             for off in changed:
                 if off in read_in_base:
                     seg = self._segment_of(off)

@@ -316,7 +316,11 @@ class Programmer:
         else:
             merged = dict(fields)
         if current is not None:
-            merged["extra"] = {**current.extra, **fields.get("extra", {})}
+            # What a new mode needs must be given: the values held under the old mode mean nothing.
+            needed = definition.spec["mode_needs"].get(merged.get("mode"), ()) if (
+                merged.get("mode") != current.mode) else ()
+            held = {name: value for name, value in current.extra.items() if name not in needed}
+            merged["extra"] = {**held, **fields.get("extra", {})}
         if not merged.get("power"):
             merged["power"] = current.power if current else definition.default_power()
         channel = channel_from_dict(merged)

@@ -22,7 +22,8 @@ D878 = DEFS["anytone-d878uv2"]
 
 
 def changed(before, after):
-    return {i: after[i] for i in range(len(before)) if before[i] != after[i]}
+    pages = [p for p in range(0, len(before), 4096) if before[p:p + 4096] != after[p:p + 4096]]
+    return {i: after[i] for p in pages for i in range(p, min(p + 4096, len(before))) if before[i] != after[i]}
 
 
 def written(definition, values, image=None):
@@ -248,11 +249,13 @@ def test_ft70_tuning_step_is_set_by_hand():
 def test_d878_dmr_fields():
     image = blank(D878)
     D878.apply(image, 1, Channel(1, 433_500_000, "DMR", power="Low"))
-    image[8] = image[8] & 0xFC | 1                 # a DMR channel made on the radio
+    at = D878.tables["record"].start(0)
+    image[at + 8] = image[at + 8] & 0xFC | 1       # a DMR channel made on the radio
     ch = D878.decode(image, 1)
     D878.apply(image, 1, Channel(1, 433_500_000, "DMR", mode="DMR", power="Low", extra={
         **ch.extra, "color_code": 7, "time_slot": 2, "contact": 300, "group_list": 5, "scan_list": "none"}))
-    assert (image[32], image[33], image[20:24], image[28], image[27]) == (7, 1, b"\x2b\x01\x00\x00", 4, 255)
+    record = image[at:at + 64]
+    assert (record[32], record[33], record[20:24], record[28], record[27]) == (7, 1, b"\x2b\x01\x00\x00", 4, 255)
 
 
 def test_licence_check_follows_fields_that_move_the_transmitter(tmp_path):

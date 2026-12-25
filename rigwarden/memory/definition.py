@@ -459,6 +459,9 @@ class RadioDefinition:
         if channel.mode in self.spec.get("mode_read_only", ()) and (old is None or old.mode != channel.mode):
             raise ChannelError(f"channel {number}: {channel.mode} channels need settings this definition "
                                "does not cover; create them on the radio or with its own software")
+        missing = [name for name in self.spec["mode_needs"].get(channel.mode, ()) if name not in channel.extra]
+        if missing and (old is None or old.mode != channel.mode):
+            raise ChannelError(f"channel {number}: a {channel.mode} channel needs extra {', '.join(missing)}")
         reasons = self.check(channel, old)
         if reasons:
             raise ChannelError(f"channel {number}: " + "; ".join(reasons))
@@ -1139,6 +1142,7 @@ def parse_definition(raw: dict, path: Path | None = None) -> RadioDefinition:
         _need(spec, key, f"{where} channels")
     spec["freq"] = _num(spec["freq"])
     spec["mode_read_only"] = tuple(spec["mode"].get("read_only", ()))
+    spec["mode_needs"] = spec["mode"].get("needs", {})
     spec["mode"] = _parse_choice(spec["mode"], f"{where} mode")
     unknown_modes = set(spec["mode"].values) - set(BANDWIDTH_HZ)
     if unknown_modes:
