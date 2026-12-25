@@ -32,6 +32,15 @@ Plug the radio directly into the computer. Through a USB hub the FT-70D was seen
 
 `radio` names a definition, `port` the cable's serial port, and `write` stays false until you want writes to that radio. `radio_dir` at the top level adds a folder of your own definitions; one with the same id as a built-in replaces it. Install pyserial with `pip install 'rigwarden[radio]'`.
 
+A UV-82 and a UV-82HP answer alike and differ in how they store power, so only a firmware version known to be a UV-82's is written. Some radios hide theirs and report `???????`. Check such a radio by hand: menu 2 (TXP) in frequency mode offers HIGH and LOW on a UV-82, and HIGH, MID and LOW on a UV-82HP. For a UV-82, add `"firmware"` to the rig's `memory` block with the version exactly as `memory_backup` shows it:
+
+```json
+{"id": "uv82", "name": "UV-82",
+ "memory": {"radio": "baofeng-uv-82", "port": "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0", "write": false, "firmware": "???????"}}
+```
+
+It vouches for that one radio. Another radio on the same cable needs its own check and its own rig entry.
+
 ## What stops a write
 
 1. `memory.write` is false for the rig.
@@ -39,7 +48,7 @@ Plug the radio directly into the computer. Through a USB hub the FT-70D was seen
 3. The plan was not made from the rig's latest backup.
 4. The operator does not type the code shown with the changes. The client asks through MCP elicitation; a client that cannot ask gets an error, and nothing is written. A wrong code or a decline discards the plan.
 
-The protocols add their own checks. Where single blocks can be read (UV-K5, UV-5R, UV-82, D878UVII), only changed blocks are written, each is read first and must still match the backup, and bytes outside the writable area (settings, calibration) are never sent. The UV-K5 and the D878UVII are read back after writing. The UV-K5 and the UV-82 are written only when their firmware version is one the definition knows. The FT-70D takes a whole image, so its marker and checksum must be right.
+The protocols add their own checks. Where single blocks can be read (UV-K5, UV-5R, UV-82, D878UVII), only changed blocks are written, each is read first and must still match the backup, and bytes outside the writable area (settings, calibration) are never sent. The UV-K5 and the D878UVII are read back after writing. The UV-K5 and the UV-82 are written only when their firmware version is one the definition knows, or for the UV-82 one the operator vouched for in `memory.firmware`. The FT-70D takes a whole image, so its marker and checksum must be right.
 
 ## Radios
 

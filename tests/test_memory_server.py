@@ -15,8 +15,9 @@ from rigwarden.memory.definition import DefinitionError
 from rigwarden.server import Station, build_server
 from rigwarden.wsjtx import WsjtxListener
 from tests.conftest import US_PROFILE
-from tests.radio_fakes import FakeFt70, FakeK5
+from tests.radio_fakes import FakeFt70, FakeK5, FakeUv5r
 from tests.test_memory_definitions import FT70, K5, blank
+from tests.test_memory_protocols import IDENT, MAGIC_UV82, uv5r_memory
 
 
 def write_config(tmp_path, **changes):
@@ -243,6 +244,45 @@ def test_ft70_write_then_verify(tmp_path):
 
     error, reason, _ = run(server, "memory_verify", {"rig_id": "k5", "image_id": result["image"]})
     assert error and "no programming cable" in reason
+
+
+@pytest.mark.parametrize("vouched, version, written", [
+    (None, b"???????", False),
+    ("???????", b"???????", True),
+    ("???????", b"N82-3", False),               # an HP that does report its version
+    ("N82-3X", b"N82-3", False),                # the whole version must match
+])
+def test_uv82_with_a_hidden_version_needs_the_operators_word(tmp_path, vouched, version, written):
+    memory = {"radio": "baofeng-uv-82", "port": "/dev/uv82", "write": True}
+    if vouched is not None:
+        memory["firmware"] = vouched
+    radio = FakeUv5r(bytes(uv5r_memory(version)), MAGIC_UV82, IDENT)
+    station = Station(load_config(write_config(tmp_path, rigs=[{"id": "uv82", "memory": memory}])),
+                      WsjtxListener("127.0.0.1", 0), open_port=lambda path, baud, timeout: radio)
+    station.programmer.sleep = lambda seconds: None
+    server = build_server(station)
+    backup = ok(server, "memory_backup", {"rig_id": "uv82"})
+    assert backup["info"]["firmware_supported"] is written
+    plan = ok(server, "memory_plan", {"rig_id": "uv82", "changes": [
+        {"number": 1, "freq_hz": 146_520_000, "name": "Call"}]})
+    radio.power_cycle()
+    error, result, _ = run(server, "memory_write", {"plan_id": plan["id"]}, type_code)
+    assert error is not written, result
+    assert bool(radio.writes) is written
+    if not written:
+        assert "not one this definition knows" in result and "RADIOS.md" in result
+
+
+def test_memory_firmware_config_checks(tmp_path):
+    def config(radio, firmware):
+        return load_config(write_config(tmp_path, rigs=[
+            {"id": "x", "memory": {"radio": radio, "port": "/dev/x", "firmware": firmware}}]))
+
+    for bad in (7, "N822413 "):
+        with pytest.raises(ConfigError, match="memory.firmware"):
+            config("baofeng-uv-82", bad)
+    with pytest.raises(DefinitionError, match="no firmware_markers"):
+        Station(config("quansheng-uv-k5", "k5_2.01.26"), WsjtxListener("127.0.0.1", 0))
 
 
 def test_store_keeps_every_origin(tmp_path):

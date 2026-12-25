@@ -196,7 +196,8 @@ class BaofengUv5r(CloneProtocol):
     """Baofeng UV-5R family: identification magic, then 'S' reads and 'X' writes.
 
     Models that lay out their channels differently can answer to the same magic; with
-    ``firmware_markers`` only a radio whose firmware version contains one is written."""
+    ``firmware_markers`` only a radio whose firmware version contains one is written, or
+    whose version is exactly the ``checked_firmware`` of the station config."""
 
     name = "baofeng-uv5r"
     random_access = True
@@ -208,6 +209,7 @@ class BaofengUv5r(CloneProtocol):
         super().__init__(params, image_size, sleep)
         self.idents = [bytes.fromhex(i) for i in params["idents"]]
         self.firmware_markers = tuple(params.get("firmware_markers", ()))
+        self.checked_firmware = params.get("checked_firmware", "")
         self.write_ranges = [tuple(r) for r in params["write_ranges"]]
 
     def to_image(self, addr: int) -> int:
@@ -260,6 +262,8 @@ class BaofengUv5r(CloneProtocol):
         return data
 
     def supported(self, version: str) -> bool:
+        if self.checked_firmware and version == self.checked_firmware:
+            return True
         return any(marker in version for marker in self.firmware_markers)
 
     def _version(self, port) -> tuple[str, bool]:
@@ -295,7 +299,8 @@ class BaofengUv5r(CloneProtocol):
             raise ProtocolError("the radio identifies differently from the backup; take a new backup")
         version, _ = self._version(port)
         if self.firmware_markers and not self.supported(version):
-            raise ProtocolError(f"firmware {version!r} is not one this definition knows; nothing was written")
+            raise ProtocolError(f"firmware {version!r} is not one this definition knows; nothing was written "
+                                "(RADIOS.md, memory.firmware, says how to check the model by hand)")
         if version != info.get("version"):
             raise ProtocolError("the radio's firmware version differs from the backup's; take a new backup")
         blocks = changed_blocks(base, image, 0x10, self.write_ranges, self.to_image)

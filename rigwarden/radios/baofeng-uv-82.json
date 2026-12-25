@@ -7,6 +7,7 @@
   "Channels 0-127. Settings, DTMF codes and the auxiliary block (band limits, squelch thresholds) are never written.",
   "Same memory map as the UV-5R; the identification, the name characters (lower case too) and the top of the UHF range differ.",
   "The UV-82HP answers to the same identification but stores three power levels differently. A radio whose firmware version is not a UV-82's can be read, never written.",
+  "Some radios hide the version (it reads ???????). If menu 2 (TXP) offers HIGH and LOW only, with no MID, it is a UV-82: set memory.firmware for that rig.",
   "Turn the radio on with the cable already plugged in and the volume up."
  ],
  "sources": [
