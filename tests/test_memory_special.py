@@ -337,8 +337,8 @@ def test_ft70_banks_and_special_channels_reach_the_radio(tmp_path):
     assert plan["problems"] == []
     assert [(c["number"], c["change"]) for c in plan["changes"]] == [
         (5, "cleared"), (7, "added"), ("L1", "added"), ("U1", "added"), ("Home10", "changed")]
-    warning = ("writing special channels, settings, banks was never tried on a real FT-70D, only on a simulated one; "
-               "check the radio after the write and keep its backup")
+    warning = ("never written to a real FT-70D, only to a simulated one: special channels (freq_hz), settings "
+               "(priority_channel), banks (members, name); check the radio after the write and keep its backup")
     assert plan["warnings"] == [warning]
     tried = ok(server, "memory_plan", {"rig_id": "ht", "changes": [{"number": 6, "name": "SIX"}]})
     assert tried["warnings"] == []

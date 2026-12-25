@@ -4,7 +4,10 @@
  "vendor": "Yaesu",
  "model": "FT-70D",
  "tried_on_radio": {
-  "channels": "2026-12-23: channel 900 added and cleared; the memory read back matched byte for byte"
+  "channels": {
+   "fields": ["freq_hz", "name", "clear"],
+   "result": "2026-12-23: channel 900 added at 162.550 MHz and cleared; the memory read back matched byte for byte"
+  }
  },
  "notes": [
   "Memories 1-900 and the set mode settings (memory_settings, numbered as on the radio). Skip search, PMS and home channels are special channels, and the 24 banks are the list banks (memory_lists).",

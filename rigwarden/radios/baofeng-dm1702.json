@@ -4,7 +4,10 @@
  "vendor": "Baofeng",
  "model": "DM-1702",
  "tried_on_radio": {
-  "channels": "2026-12-25, firmware V02.02.022: channel 14 renamed and restored; the memory read back matched byte for byte"
+  "channels": {
+   "fields": ["name"],
+   "result": "2026-12-25, firmware V02.02.022: channel 14 renamed and restored; the memory read back matched byte for byte"
+  }
  },
  "notes": [
   "The radio keeps its channels without gaps: only the next number can be added and only the last one cleared. A new channel shows on the radio once a zone holds it.",

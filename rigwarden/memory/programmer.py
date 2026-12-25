@@ -31,6 +31,7 @@ from .store import ImageStore, StoreError
 
 PLAN_TTL_S = 3600
 WARNINGS_SHOWN = 10  # in the text the operator confirms; the plan has them all
+UNTRIED_SHOWN = 8    # fields of one kind in the warning about untried writes
 
 
 class ProgrammingError(ValueError):
@@ -292,7 +293,7 @@ class Programmer:
         meta = self.store.save(bytes(work), {"radio": definition.id, "rig": rig_id, "source": "plan",
                                              "parent": base_id})
         lists_diff = _lists_diff(definition, base, bytes(work))
-        warnings = _untried(definition, diff, settings_diff, lists_diff) + warnings
+        warnings = _untried(definition, base, diff, settings_diff, lists_diff) + warnings
         self._expire()
         plan = Plan(id=secrets.token_hex(4), rig=rig_id, radio=definition.id, base=base_id, image=meta["id"],
                     code=secrets.token_hex(2).upper(), changes=diff, settings=settings_diff,
@@ -506,16 +507,46 @@ def _lists_diff(definition: RadioDefinition, a: bytes, b: bytes) -> list[dict]:
     return out
 
 
-def _untried(definition: RadioDefinition, changes: list[dict], settings: list[dict], lists: list[dict]) -> list[str]:
-    """A warning when the plan changes something rigwarden has never written to a real radio of this kind."""
-    touched = {"special_channels" if isinstance(item["number"], str) else "channels" for item in changes}
-    touched |= {"settings"} if settings else set()
-    touched |= {item["list"] for item in lists}
-    names = [kind.replace("_", " ") for kind in definition.kinds if kind in touched and kind not in definition.tried]
-    if not names:
+def _untried(definition: RadioDefinition, base: bytes, changes: list[dict], settings: list[dict],
+             lists: list[dict]) -> list[str]:
+    """A warning when the plan writes a field that rigwarden has never written to a real radio of this kind."""
+    written: dict[str, set[str]] = {}
+    for item in changes:
+        kind = "special_channels" if isinstance(item["number"], str) else "channels"
+        written.setdefault(kind, set()).update(_written_fields(definition, base, item))
+    for item in settings:
+        written.setdefault("settings", set()).add(item["name"])
+    for item in lists:
+        fields = {"clear"} if item["change"] == "removed" else set(item["fields"]) - {"stored"}
+        written.setdefault(item["list"], set()).update(fields)
+    untried = []
+    for kind in definition.kinds:
+        if names := sorted(written.get(kind, set()) - set(definition.tried.get(kind, {}).get("fields", ()))):
+            more = f" and {len(names) - UNTRIED_SHOWN} more" if len(names) > UNTRIED_SHOWN else ""
+            untried.append(f"{kind.replace('_', ' ')} ({', '.join(names[:UNTRIED_SHOWN])}{more})")
+    if not untried:
         return []
-    return [f"writing {', '.join(names)} was never tried on a real {definition.model}, only on a simulated one; "
+    return [f"never written to a real {definition.model}, only to a simulated one: {', '.join(untried)}; "
             "check the radio after the write and keep its backup"]
+
+
+def _written_fields(definition: RadioDefinition, base: bytes, item: dict) -> set[str]:
+    """The fields a channel change writes; of a new channel those that differ from a plain one in its place."""
+    if item["change"] == "cleared":
+        return {"clear"}
+    if item["change"] == "changed":
+        return set(item["fields"])
+    after = {**item["after"], **item["after"].get("extra", {})}
+    plain = Channel(item["number"], after["freq_hz"], mode=definition.modes[0], power=definition.default_power())
+    image = bytearray(base)
+    try:
+        definition.apply(image, plain.number, plain)
+        plain = definition.decode(image, plain.number) or plain
+    except ChannelError:
+        pass   # it cannot stand alone; then every field that holds something counts
+    known = {**asdict(plain), **plain.extra}
+    return {"freq_hz"} | {name for name in definition.fields_of("channels") - {"clear"}
+                          if (after.get(name) or None) != (known.get(name) or None)}
 
 
 def _slot_bytes(definition: RadioDefinition, image: bytes, number: int | str) -> bytes:

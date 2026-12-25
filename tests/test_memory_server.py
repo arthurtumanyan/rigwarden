@@ -417,3 +417,21 @@ def test_a_restore_keeps_calibration_and_refuses_another_radio(tmp_path):
     ok(server, "memory_backup", {"rig_id": "uv82"})
     error, reason, _ = run(server, "memory_plan", {"rig_id": "uv82", "restore": first})
     assert error and "read with version '???????' and the radio now has 'N822413'" in reason
+
+
+def test_one_tried_setting_does_not_vouch_for_the_others(tmp_path):
+    server, _ = uv82_server(tmp_path, uv5r_memory(b"???????"))
+    ok(server, "memory_backup", {"rig_id": "uv82"})
+
+    def untried(**what):
+        warnings = ok(server, "memory_plan", {"rig_id": "uv82", **what})["warnings"]
+        return [text.split(": ", 1)[1].split(";")[0] for text in warnings if text.startswith("never written to a real")]
+
+    assert untried(settings={"squelch": 5}) == [] == untried(changes=[{"number": 0, "name": "OTHER"}])
+    assert untried(settings={"squelch": 5, "backlight": 7, "vfo_a_tx_tone": "88.5"}) == [
+        "settings (backlight, vfo_a_tx_tone)"]
+    assert untried(changes=[{"number": 5, "freq_hz": 145_500_000, "name": "NEW"}]) == [] == untried(clear=[0])
+    toned = {"number": 5, "freq_hz": 145_500_000, "tx_tone": "88.5", "extra": {"busy_lock": True}}
+    assert untried(changes=[toned]) == ["channels (busy_lock, tx_tone)"]
+    names = [name for name in ok(server, "memory_radios")["radios"] if name["id"] == "baofeng-uv-82"]
+    assert names[0]["tried_on_radio"]["settings"]["fields"] == ["squelch", "power_on_line_1"]

@@ -94,14 +94,14 @@ On a UV-5R with firmware before BFB291, voice prompts, tuning steps, squelch thr
 
 | Radio | Written to a real radio | Only tried on a simulated radio |
 | --- | --- | --- |
-| UV-82 | channel 127 added and cleared; squelch and the first power-on line changed and restored; every read-back matched byte for byte. Whether the radio then behaved accordingly was not checked | the other settings, among them VFO tones |
-| FT-70D | channel 900 added and cleared; the memory read back matched byte for byte | settings, banks, skip search, PMS and home channels. They read sensibly from a real radio's memory |
+| UV-82 | receive-only channel 127 added and cleared; squelch and the first power-on line changed and restored; every read-back matched byte for byte. Whether the radio then behaved accordingly was not checked | shifts, tones and power of a channel; the other settings, among them VFO tones |
+| FT-70D | channel 900 added (frequency and name) and cleared; the memory read back matched byte for byte | the other channel fields, settings, banks, skip search, PMS and home channels. They read sensibly from a real radio's memory |
 | UV-5R | nothing | everything |
 | UV-K5 | nothing | everything |
 | DM-1702 | firmware V02.02.022: channel 14 renamed and restored; the memory read back matched byte for byte | every other field of a channel, new channels, settings, VFOs, zones, contacts, group lists, scan list names and messages. They read sensibly from that radio's memory; how a channel names its transmit contact is unconfirmed |
 | D878UVII | nothing: on 2026-12-25 the radio confirmed a write and did not store it | everything |
 
-`tried_on_radio` in each definition holds this record, and `memory_radios` shows it with `not_tried_on_radio`. A plan that changes something from the second list carries a warning, and the operator sees it above the code that confirms the write. It is not refused: take a fresh backup, write one small change first, and check the radio before going on.
+`tried_on_radio` in each definition holds this record, field by field, and `memory_radios` shows it with `not_tried_on_radio`, the kinds nobody has tried at all. A plan that writes any other field or setting carries a warning that names it, and the operator sees it above the code that confirms the write. It is not refused: take a fresh backup, write one small change first, and check the radio before going on.
 
 ## What stops a write
 
@@ -150,7 +150,7 @@ A radio with a new clone protocol needs a class in `rigwarden/memory/protocols.p
 A definition is JSON with `"format": "rigwarden-radio/1"`. Offsets are bytes in the image; numbers in Hz.
 
 - `id`, `vendor`, `model`, `notes`, `sources`
-- `tried_on_radio`: what was written to a real radio of this kind and read back, as text with the date, for any of `channels`, `special_channels`, `settings` and the names of `lists`. Leave out what was not; a plan that changes it then carries a warning
+- `tried_on_radio`: what was written to a real radio of this kind and read back, for any of `channels`, `special_channels`, `settings` and the names of `lists`: `{"channels": {"fields": ["freq_hz", "name", "clear"], "result": "2026-12-23: channel 900 added and cleared; the memory read back matched byte for byte"}}`. `fields` names the channel fields, settings or list fields that were really written, `clear` that an entry was emptied. Leave out the rest, however similar; a plan that writes it then carries a warning
 - `chirp`: vendor, model and class name written into exported .img files, and `firmware_key` if CHIRP wants the firmware in its metadata
 - `protocol`: `name` plus the protocol's settings (baud, identification bytes, write ranges, block sizes)
 - `image`: `size`, optional `magic` (`at`, `hex`) the image must carry, optional `checksums` (`start`, `stop`, `at`: sum of bytes start to stop, low 8 bits, stored at `at`)
