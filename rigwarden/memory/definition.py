@@ -417,7 +417,8 @@ class RadioDefinition:
             self.write_hz(image, self.spec["freq"], index, ch.freq_hz)
             for item in self.spec.get("derived", []):
                 self.write_bits(image, _bits(item["bits"]), index, _from_freq(item, ch.freq_hz))
-        if changed("freq_hz", "duplex", "offset_hz"):
+        kept_simplex = old is not None and not old.duplex and not ch.duplex and self.spec["tx"]["scheme"] == "offset"
+        if changed("freq_hz", "duplex", "offset_hz") and not kept_simplex:   # some radios keep an offset for later
             _encode_tx(self, image, index, ch)
         if changed("mode"):
             self._encode_choice(image, "mode", index, ch.mode)

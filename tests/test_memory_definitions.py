@@ -160,6 +160,17 @@ def test_editing_keeps_bits_the_definition_does_not_describe():
     assert image[start + 12] == 0x35
 
 
+def test_a_simplex_channel_keeps_the_offset_the_radio_stored():
+    image = blank(FT70)
+    FT70.apply(image, 1, Channel(1, 145_500_000, power="Low"))
+    offset = FT70.tables["record"].offset + 24
+    image[offset:offset + 3] = b"\x00\x06\x00"      # 600 kHz, unused while the duplex is simplex
+    FT70.apply(image, 1, Channel(1, 145_550_000, power="Low"))
+    assert FT70.decode(image, 1).freq_hz == 145_550_000 and image[offset:offset + 3] == b"\x00\x06\x00"
+    FT70.apply(image, 1, Channel(1, 145_550_000, duplex="-", offset_hz=1_600_000, power="Low"))
+    assert image[offset:offset + 3] == b"\x00\x16\x00"
+
+
 def test_radio_limits_are_reported():
     reasons = UV5R.check(Channel(200, 50_000_000, "TOO LONG NAME", "", 0, "AM", "", "", "Max"))
     text = " ".join(reasons)
