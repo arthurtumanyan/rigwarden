@@ -115,9 +115,12 @@ def radio_check(path: Path, image_path: Path | None) -> int:
     for item in definition.list_settings(image):
         shown = f"stored {item['stored']}" if "stored" in item else item["value"]
         print(f"     {item['name']:<28} {shown!r:<18} {item['label']}{' (read only)' if 'read_only' in item else ''}")
+    for name in definition.lists:
+        for number, entry in definition.list_entries(image, name).items():
+            print(f"     {name} {number}: {entry}")
     result = roundtrip(definition, image)
     print(f"{result['channels']} channels; {len(result['problems'])} problems; "
-          f"{len(result['changed_offsets'])} bytes differ when every channel and setting is rewritten as new")
+          f"{len(result['changed_offsets'])} bytes differ when every channel, setting and list entry is rewritten as new")
     for problem in result["problems"]:
         print(f"  problem: {problem}")
     if result["changed_offsets"]:

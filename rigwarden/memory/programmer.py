@@ -46,6 +46,7 @@ class Plan:
     code: str
     changes: list[dict]
     settings: list[dict]
+    lists: list[dict]
     problems: list[str]
     warnings: list[str]
     created: float
@@ -177,15 +178,30 @@ class Programmer:
                 "not_editable": [{k: area[k] for k in ("holds", "why")} for area in definition.areas],
                 "undocumented_bytes": sum(stop - start for start, stop in definition.undocumented(image))}
 
+    def lists(self, image_id: str, name: str = "", first: int = 0, last: int = 0) -> dict:
+        image, meta, definition = self._image(image_id)
+        shown = {"image": image_id, "radio": definition.id, "source": meta["source"]}
+        if not name:
+            return {**shown, "lists": {key: {**about, "used": sum(item.is_used(image, n) for n in item.numbers)}
+                                       for (key, about), item in zip(definition.describe_lists().items(),
+                                                                     definition.lists.values())}}
+        if name not in definition.lists:
+            raise ProgrammingError(f"{definition.model} has no list {name}; it has "
+                                   f"{', '.join(definition.lists) or 'none'}")
+        return {**shown, "name": name, "entries": [
+            {"number": number, **entry} for number, entry in definition.list_entries(image, name).items()
+            if number >= first and (not last or number <= last)]}
+
     def diff(self, image_a: str, image_b: str) -> dict:
         a, meta_a, definition = self._image(image_a)
         b, meta_b, _ = self._image(image_b)
         if meta_a["radio"] != meta_b["radio"]:
             raise ProgrammingError("the two images belong to different radios")
         return {"radio": definition.id, "changes": _diff(definition, a, b),
-                "settings": _settings_diff(definition, a, b)}
+                "settings": _settings_diff(definition, a, b), "lists": _lists_diff(definition, a, b)}
 
-    def plan(self, rig_id: str, changes: list[dict], clear: list[int], csv_text: str, settings: dict) -> dict:
+    def plan(self, rig_id: str, changes: list[dict], clear: list[int], csv_text: str, settings: dict,
+             lists: dict) -> dict:
         link = self._link(rig_id)
         definition = self.definitions[link.radio]
         base_id = self.store.latest_backup(rig_id)
@@ -194,7 +210,7 @@ class Programmer:
         base, _, _ = self._image(base_id)
         work = bytearray(base)
         problems: list[str] = []
-        for number in clear:
+        for number in sorted(clear, reverse=True):
             try:
                 definition.apply(work, number, None)
             except ChannelError as exc:
@@ -214,6 +230,8 @@ class Programmer:
             except ChannelError as exc:
                 problems.append(str(exc))
         problems += definition.write_settings(work, settings)
+        problems += definition.write_lists(work, lists)
+        problems += sorted(definition.dangling(work) - definition.dangling(base))
         definition.apply_checksums(work)
         diff = _diff(definition, base, bytes(work))
         settings_diff = _settings_diff(definition, base, bytes(work))
@@ -238,6 +256,7 @@ class Programmer:
         self._expire()
         plan = Plan(id=secrets.token_hex(4), rig=rig_id, radio=definition.id, base=base_id, image=meta["id"],
                     code=secrets.token_hex(2).upper(), changes=diff, settings=settings_diff,
+                    lists=_lists_diff(definition, base, bytes(work)),
                     problems=problems, warnings=warnings, created=time.time())
         self.plans[plan.id] = plan
         return plan.summary()
@@ -297,11 +316,11 @@ class Programmer:
             raise ProgrammingError("the plan has problems: " + "; ".join(plan.problems))
         if self.store.latest_backup(plan.rig) != plan.base:
             raise ProgrammingError("a newer backup of this radio exists; make the plan again from it")
-        if not plan.changes and not plan.settings:
+        if not plan.changes and not plan.settings and not plan.lists:
             raise ProgrammingError("the plan changes nothing")
         definition = self.definitions[plan.radio]
         counts = [f"{len(items)} {what} change(s)" for items, what in
-                  ((plan.changes, "channel"), (plan.settings, "setting")) if items]
+                  ((plan.changes, "channel"), (plan.settings, "setting"), (plan.lists, "list")) if items]
         lines = [f"Write {' and '.join(counts)} to {definition.vendor} {definition.model} "
                  f"({plan.rig}, {link.port}):"]
         for item in plan.changes[:20]:
@@ -309,6 +328,9 @@ class Programmer:
         if len(plan.changes) > 20:
             lines.append(f"  and {len(plan.changes) - 20} more")
         lines += [f"  {item['label']}: {item['before']!r} -> {item['after']!r}" for item in plan.settings]
+        lines += [f"  {item['label']} {item['number']}: {item['change']}"
+                  + "".join(f"; {name}: {was!r} -> {now!r}" for name, (was, now) in item["fields"].items())
+                  for item in plan.lists]
         protocol = protocol_for(definition.protocol, definition.image_size)
         if not protocol.random_access:
             lines.append("Put the radio in clone mode and set it to receive before you confirm.")
@@ -337,7 +359,8 @@ class Programmer:
                 self.store.record("write_failed", plan.rig, plan.image, error=str(exc))
                 raise ProgrammingError(str(exc)) from exc
         self.store.record("write", plan.rig, plan.image, base=plan.base)
-        result.update(image=plan.image, changes=len(plan.changes), settings=len(plan.settings))
+        result.update(image=plan.image, changes=len(plan.changes), settings=len(plan.settings),
+                      lists=len(plan.lists))
         if not result["verified"]:
             result["next"] = ("the radio did not confirm the data; read it back with memory_verify "
                               "(Yaesu: put the radio in clone mode and start sending on it)")
@@ -356,7 +379,8 @@ class Programmer:
         matches = differing == 0
         self.store.record("verify", rig_id, backup["image"], expected=image_id, matches=matches)
         return {"image": image_id, "backup": backup["image"], "matches": matches,
-                "differing_bytes": differing, "changes": changes, "settings": settings}
+                "differing_bytes": differing, "changes": changes, "settings": settings,
+                "lists": _lists_diff(definition, expected, held)}
 
     def export(self, image_id: str, fmt: str) -> dict:
         image, _, definition = self._image(image_id)
@@ -403,6 +427,22 @@ def _settings_diff(definition: RadioDefinition, a: bytes, b: bytes) -> list[dict
 
     return [{"name": name, "label": item.label, "before": shown(before.get(name)), "after": shown(after.get(name))}
             for name, item in definition.settings.items() if before.get(name) != after.get(name)]
+
+
+def _lists_diff(definition: RadioDefinition, a: bytes, b: bytes) -> list[dict]:
+    """List entries that differ, with the fields that changed as [before, after]."""
+    out = []
+    for name, item in definition.lists.items():
+        before, after = definition.list_entries(a, name), definition.list_entries(b, name)
+        for number in sorted(before.keys() | after.keys()):
+            old, new = before.get(number), after.get(number)
+            if old == new:
+                continue
+            fields = {key: [(old or {}).get(key), (new or {}).get(key)] for key in (*item.fields, "stored")
+                      if (old or {}).get(key) != (new or {}).get(key)}
+            out.append({"list": name, "label": item.label, "number": number, "fields": fields,
+                        "change": "added" if old is None else "removed" if new is None else "changed"})
+    return out
 
 
 def _slot_bytes(definition: RadioDefinition, image: bytes, number: int) -> bytes:

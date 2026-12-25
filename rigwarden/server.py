@@ -408,15 +408,24 @@ def build_server(station: Station) -> MCPServer:
 
     @server.tool()
     @audited
+    def memory_lists(image_id: str, name: str = "", first: int = 0, last: int = 0) -> dict:
+        """The lists a stored image holds besides its channels (zones, scan lists, contacts, messages
+        and so on). Without a name: which lists there are, how many entries each has in use and what
+        its fields take. With one: its entries, optionally only numbers first to last. stored holds
+        the bytes of a field whose value the definition does not know."""
+        return station.programmer.lists(image_id, name, first, last)
+
+    @server.tool()
+    @audited
     def memory_diff(image_a: str, image_b: str) -> dict:
-        """Differences between two images of the same radio, channel by channel and setting by setting."""
+        """Differences between two images of the same radio, by channel, setting and list entry."""
         return station.programmer.diff(image_a, image_b)
 
     @server.tool()
     @audited
     def memory_plan(rig_id: str, changes: list[dict] | None = None, clear: list[int] | None = None,
-                    chirp_csv: str = "", settings: dict | None = None) -> dict:
-        """Plan edits of channels and settings on the rig's latest backup; nothing is sent to the radio.
+                    chirp_csv: str = "", settings: dict | None = None, lists: dict | None = None) -> dict:
+        """Plan edits of channels, settings and lists on the rig's latest backup; nothing is sent to the radio.
 
         changes: channel objects with number and any of freq_hz, name, duplex ("", "+", "-",
         "split", "off"), offset_hz (the TX frequency for split), mode, tx_tone, rx_tone ("88.5",
@@ -424,9 +433,11 @@ def build_server(station: Station) -> MCPServer:
         radio's own channel fields, listed as channel_extra in memory_radios). Fields left out keep
         the channel's current values. clear: channel numbers to empty. chirp_csv: CHIRP CSV rows,
         each replacing its channel. settings: new values by setting name, as memory_settings lists
-        them. The answer lists every change, the transmit verdict of each
+        them. lists: list entries by list name and number, such as {"zones": {"3": {"name": "X",
+        "channels": [1, 2]}, "4": null}}; fields left out keep their value, an unused number adds an
+        entry and null removes one. A channel or entry that something still names cannot go. The answer lists every change, the transmit verdict of each
         changed channel under the licence profile, and problems that block writing."""
-        return station.programmer.plan(rig_id, changes or [], clear or [], chirp_csv, settings or {})
+        return station.programmer.plan(rig_id, changes or [], clear or [], chirp_csv, settings or {}, lists or {})
 
     def ask_operator(plan_id: str) -> Elicit[WriteConfirmation]:
         # Runs before memory_write itself; a refused write stops here, before the operator is asked.
@@ -458,8 +469,8 @@ def build_server(station: Station) -> MCPServer:
     @audited
     def memory_verify(rig_id: str, image_id: str) -> dict:
         """Check a write: read the radio's memory again (a new backup) and compare it byte for byte
-        with the image that was written. matches is true only when the two are identical; changes
-        and settings list any channel or setting that differs. Yaesu radios start the transfer themselves, as for
+        with the image that was written. matches is true only when the two are identical; changes,
+        settings and lists name whatever differs. Yaesu radios start the transfer themselves, as for
         memory_backup."""
         return station.programmer.verify(rig_id, image_id)
 

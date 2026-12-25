@@ -20,8 +20,9 @@ protocol, the image size, the frequency ranges, and for the channels:
 - ``edit_only``: why channels may be changed but not added or cleared, and
   ``locked``: channels that are left alone, each with the reason.
 
-``settings`` declares what the radio keeps beside its channels, ``vfos`` which of
-them make up a VFO, and ``areas`` the parts of the image that no tool edits. What
+``settings`` declares what the radio keeps beside its channels, ``lists`` its zones,
+contacts and the like (see ``lists.py``), ``vfos`` which settings make up a VFO, and
+``areas`` the parts of the image that no tool edits. What
 none of these covers is undocumented and stays as the radio had it.
 
 An existing channel is edited group by group: a group is written only when its
@@ -36,6 +37,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .channel import CTCSS_TONES, DCS_CODES, Channel, ChannelError, Tone, parse_tone
+from .lists import CHANNELS, RecordList, parse_lists
 from .settings import SettingError, SettingField, parse_fields
 
 FORMAT = "rigwarden-radio/1"
@@ -126,6 +128,7 @@ class RadioDefinition:
     extras: dict[str, SettingField] = field(repr=False)
     vfos: tuple[dict, ...] = field(repr=False)
     areas: tuple[dict, ...] = field(repr=False)
+    lists: dict[str, RecordList] = field(repr=False)
     block_checksums: tuple[tuple[int, int, int], ...] = ()
     path: Path | None = None
 
@@ -157,6 +160,7 @@ class RadioDefinition:
             "tx_ranges_hz": [list(r) for r in self.tx_ranges_hz],
             "channel_extra": {name: _describe_field(f) for name, f in self.extras.items()},
             "settings": len(self.settings),
+            "lists": list(self.lists),
             "notes": list(self.notes), "sources": list(self.sources),
         }
 
@@ -346,6 +350,7 @@ class RadioDefinition:
         old = None if self.is_empty(image, index) else self.decode(image, number)
         if "edit_only" in self.spec and (channel is None) != (old is None):
             raise ChannelError(f"channel {number}: {self.spec['edit_only']}")
+        count = self._count_after(image, index, channel is not None, old is not None)
         if channel is None:
             if old is None:
                 return
@@ -353,6 +358,8 @@ class RadioDefinition:
                 if _condition(self, image, index, cond):
                     raise ChannelError(f"channel {number}: {cond['reason']}")
             _run_ops(self, image, index, self.spec["clear"])
+            if count is not None:
+                self.write_num(image, _num(self.spec["stored_count"]), 0, count)
             return
         if channel.number != number:
             raise ChannelError("channel number does not match the slot")
@@ -364,7 +371,22 @@ class RadioDefinition:
             raise ChannelError(f"channel {number}: " + "; ".join(reasons))
         if old is None:
             _run_ops(self, image, index, self.spec["create"])
+            if count is not None:
+                self.write_num(image, _num(self.spec["stored_count"]), 0, count)
         self._write_groups(image, index, channel, old)
+
+    def _count_after(self, image, index: int, used: bool, was_used: bool) -> int | None:
+        """The stored number of channels once a slot is added or cleared, on a radio that keeps
+        its channels without gaps; None when it does not change."""
+        if "stored_count" not in self.spec or used == was_used:
+            return None
+        num = _num(self.spec["stored_count"])
+        count = int.from_bytes(self.read_raw(image, num, 0), num.endian)
+        if index != (count if used else count - 1):
+            raise ChannelError(f"channel {self.first + index}: the radio keeps channels without gaps; only "
+                               + (f"{self.first + count} can be added next" if used
+                                  else f"the last one, {self.first + count - 1}, can be cleared"))
+        return index + used
 
     def apply_checksums(self, image: bytearray) -> None:
         for start, stop, at in self.checksums:
@@ -506,10 +528,75 @@ class RadioDefinition:
             other = self.settings[name].spec.get("differs_from")
             if (name in values or other in values) and other in now and now[name] == now[other]:
                 problems.append(f"{name} and {other} must differ")
+        self._apply_block_checksums(before, image)
+        return problems
+
+    def _apply_block_checksums(self, before: bytes, image: bytearray) -> None:
         for start, stop, at in self.block_checksums:
             if image[start:stop + 1] != before[start:stop + 1]:
                 image[at] = sum(image[start:stop + 1]) & 0xFF
+
+    # Lists ------------------------------------------------------------------
+
+    def describe_lists(self) -> dict[str, dict]:
+        return {name: {"label": item.label, "numbers": [item.numbers[0], item.numbers[-1]],
+                       "fields": {key: _describe_field(f) for key, f in item.fields.items()},
+                       **({"note": item.note} if item.note else {})}
+                for name, item in self.lists.items()}
+
+    def list_entries(self, image: bytes | bytearray, name: str) -> dict[int, dict]:
+        return self.lists[name].entries(image, self.numbers)
+
+    def write_lists(self, image: bytearray, changes: dict) -> list[str]:
+        """Change, add or remove (None) list entries; returns what could not be done and why.
+        Removals run from the highest number down, the rest from the lowest up, so that
+        entries kept without gaps can go or come together."""
+        before, problems = bytes(image), []
+        for name, entries in changes.items():
+            if name not in self.lists or not isinstance(entries, dict):
+                problems.append(f"{self.model} has no list {name}; it has {', '.join(self.lists) or 'none'}"
+                                if name not in self.lists else f"{name} needs an object of numbers and entries")
+                continue
+            try:
+                wanted = {int(number): values for number, values in entries.items()}
+            except ValueError:
+                problems.append(f"{name}: entries are named by their number")
+                continue
+            held = bytes(image)
+            for number in sorted(wanted, key=lambda n: (wanted[n] is not None, n if wanted[n] is not None else -n)):
+                try:
+                    self.lists[name].write(image, number, wanted[number], self.numbers)
+                except SettingError as exc:
+                    problems.append(str(exc))
+            if image != held and not problems:
+                try:
+                    self.lists[name].finish(image, self.numbers)
+                except SettingError as exc:
+                    problems.append(str(exc))
+        self._apply_block_checksums(before, image)
         return problems
+
+    def dangling(self, image: bytes | bytearray) -> set[str]:
+        """What names a channel or a list entry that is not in use."""
+        found = set()
+        for item in self.lists.values():
+            found |= item.references(image, self.numbers)
+        for ch in self.channels(image)[0]:
+            found |= {(f"channel {ch.number}", self.extras[name].spec["refers_to"], value)
+                      for name, value in ch.extra.items()
+                      if "refers_to" in self.extras[name].spec and not isinstance(value, str)}
+        for name, held in self.setting_values(image).items():
+            target = self.settings[name].spec.get("refers_to")
+            if target and held["value"] is not None and not isinstance(held["value"], str):
+                found.add((name, target, held["value"]))
+
+        def used(target: str, number: int) -> bool:
+            if target == CHANNELS:
+                return number in self.numbers and not self.is_empty(image, self._index(number))
+            return self.lists[target].is_used(image, number)
+
+        return {f"{where} names {self.lists[target].label.lower() if target != CHANNELS else 'channel'} {number}, "
+                "which is not in use" for where, target, number in found if not used(target, number)}
 
     def vfo_channel(self, image: bytes | bytearray, vfo: dict) -> Channel:
         """A VFO as a channel, for the checks that channels get."""
@@ -537,6 +624,9 @@ class RadioDefinition:
         for item in self.settings_of(image).values():
             for at in item.covers():
                 mark(at, at + 1)
+        for item in self.lists.values():
+            for start, stop in item.covers():
+                mark(start, stop)
         ranges, start = [], None
         for at, seen in enumerate(known + b"\x01"):
             if not seen and start is None:
@@ -864,6 +954,12 @@ def _parse_checksums(raw: list) -> tuple[tuple[int, int, int], ...]:
     return tuple((int(c["start"]), int(c["stop"]), int(c["at"])) for c in raw)
 
 
+def _parse_tables(raw: dict) -> dict[str, Table]:
+    return {name: Table(int(t["offset"]), int(t.get("stride", 0)), int(t.get("bit_stride", 0)),
+                        tuple((int(r["from"]), int(r["offset"])) for r in t.get("runs", [])))
+            for name, t in raw.items()}
+
+
 def _with_shared_settings(raw: dict, where: str) -> dict:
     """The definition with the settings, vfos and areas of the built-in one it names in
     ``settings_like``. Its own come on top; a setting given as null is left out."""
@@ -899,9 +995,7 @@ def parse_definition(raw: dict, path: Path | None = None) -> RadioDefinition:
         raise DefinitionError(f"{where}: format must be {FORMAT}")
     raw = _with_shared_settings(raw, where)
     ch = _need(raw, "channels", where)
-    tables = {name: Table(int(t["offset"]), int(t.get("stride", 0)), int(t.get("bit_stride", 0)),
-                          tuple((int(r["from"]), int(r["offset"])) for r in t.get("runs", [])))
-              for name, t in _need(ch, "tables", where).items()}
+    tables = _parse_tables(_need(ch, "tables", where))
     if "record" not in tables:
         raise DefinitionError(f"{where}: channels.tables needs a record table")
     spec = {k: v for k, v in ch.items() if k not in ("first", "count", "tables")}
@@ -933,6 +1027,10 @@ def parse_definition(raw: dict, path: Path | None = None) -> RadioDefinition:
     try:
         settings = parse_fields(raw.get("settings", {}), {"": size}, "", f"{where} settings")
         extras = parse_fields(spec.get("extra", {}), entries, "record", f"{where} channels.extra")
+        lists = parse_lists(raw.get("lists", {}), _parse_tables, int(_need(ch, "first", where)), size, where)
+        for item in (*settings.values(), *extras.values(), *(f for one in lists.values() for f in one.fields.values())):
+            if item.spec.get("refers_to", CHANNELS) not in (CHANNELS, *lists):
+                raise SettingError(f"{where}: {item.name}: refers_to names no list")
     except SettingError as exc:
         raise DefinitionError(str(exc)) from exc
     for area in raw.get("areas", []):
@@ -947,7 +1045,7 @@ def parse_definition(raw: dict, path: Path | None = None) -> RadioDefinition:
         checksums=_parse_checksums(image.get("checksums", [])),
         block_checksums=_parse_checksums(image.get("block_checksums", [])),
         settings=settings, extras=extras, vfos=_parse_vfos(raw.get("vfos", []), settings, levels, where),
-        areas=tuple(raw.get("areas", [])),
+        areas=tuple(raw.get("areas", [])), lists=lists,
         rx_ranges_hz=tuple(tuple(r) for r in _need(raw, "rx_ranges_hz", where)),
         tx_ranges_hz=tuple(tuple(r) for r in _need(raw, "tx_ranges_hz", where)),
         first=int(_need(ch, "first", where)), count=int(_need(ch, "count", where)), tables=tables,
@@ -978,7 +1076,7 @@ def load_definitions(dirs: tuple[Path, ...]) -> dict[str, RadioDefinition]:
 
 def roundtrip(definition: RadioDefinition, image: bytes) -> dict:
     """Rewrite every channel of an image from its decoded value, as if it were new, and
-    every setting.
+    every setting and list entry.
 
     ``problems`` lists channels that cannot be decoded, cannot be written or decode
     differently afterwards: those point at a wrong field in the definition.
@@ -1008,6 +1106,19 @@ def roundtrip(definition: RadioDefinition, image: bytes) -> dict:
             item.write(work, held["value"], definition.numbers)
             if item.read(work, definition.numbers) != held["value"]:
                 problems.append(f"setting {name}: decodes differently after rewriting")
+    for item in definition.lists.values():
+        for number, entry in item.entries(image, definition.numbers).items():
+            unreadable += [f"{item.label} {number} {name}: stored value {held}"
+                           for name, held in entry.pop("stored", {}).items()]
+            for name, value in entry.items():
+                if not item.fields[name].read_only:
+                    item.fields[name].write(work, value, definition.numbers, item.base(item.fields[name], number))
+            if any(item.entry(work, number, definition.numbers)[name] != value for name, value in entry.items()):
+                problems.append(f"{item.label} {number}: decodes differently after rewriting")
+        try:
+            item.finish(work, definition.numbers)
+        except SettingError as exc:
+            problems.append(str(exc))
     changed = [i for i in range(len(image)) if work[i] != image[i]]
     return {"channels": len(channels), "problems": problems, "changed_offsets": changed,
             "unreadable_settings": unreadable}

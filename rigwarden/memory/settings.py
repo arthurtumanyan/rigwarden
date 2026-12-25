@@ -30,12 +30,13 @@ KINDS = {
     "number": {"stored", "endian", "scale", "add", "min", "max", "ranges", "unit", "special"},
     "choice": {"endian", "values"},
     "bool": {"inverted"},
-    "text": {"pad", "charset", "pattern", "full"},
+    "text": {"pad", "charset", "pattern", "full", "length_at"},
     "digits": {"pad", "digits", "digits_when", "full"},
     "channel": {"endian", "none"},
 }
 COMMON = {"label", "group", "kind", "at", "table", "size", "shift", "width", "copies", "also", "from_freq",
-          "when", "differs_from", "transmits_on_receive", "note", "read_only", "count", "items", "stride", "first"}
+          "when", "differs_from", "transmits_on_receive", "note", "read_only", "count", "items", "stride", "first",
+          "refers_to", "needed"}
 
 
 @dataclass(frozen=True)
@@ -64,6 +65,8 @@ class SettingField:
             bytes_.update(range(op["at"], op["at"] + (len(op["hex"]) // 2 if "hex" in op else 1)))
         if "from_freq" in self.spec:
             bytes_.add(self.spec["from_freq"]["at"])
+        if "length_at" in self.spec:
+            bytes_.add(self.spec["length_at"])
         return bytes_
 
     def allowed(self) -> dict:
@@ -114,6 +117,8 @@ class SettingField:
         raw, spec = self.raw(image, base), self.spec
         unknown = SettingError(f"{self.name}: stored value {raw.hex()} is not one the definition knows")
         if self.kind == "text":
+            if "length_at" in spec:
+                raw = raw[:image[base + spec["length_at"]]]
             end = next((i for i, b in enumerate(raw) if b in (0x00, 0xFF)), len(raw))
             text = raw[:end].rstrip(bytes([spec["pad"], 0x20])).decode("latin-1")
             if any(c not in spec["charset"] for c in text):
@@ -230,6 +235,8 @@ class SettingField:
                 _put_bits(image, base + at, self.spec, data[0])
             else:
                 image[base + at:base + at + self.size] = data
+        if "length_at" in self.spec:
+            image[base + self.spec["length_at"]] = len(value)
         for op in self.spec.get("also", ()):
             if "hex" in op:
                 extra = bytes.fromhex(op["hex"])

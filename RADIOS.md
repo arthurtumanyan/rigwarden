@@ -10,10 +10,11 @@ Handhelds without CAT usually have a programming cable that reads and writes the
 | memory_backup | Read a radio's memory into a stored image |
 | memory_channels | Used channels of an image |
 | memory_settings | Settings of an image (menu settings, VFOs, DTMF codes, texts) with the values each takes |
-| memory_plan | Edits on the latest backup: channel changes, clears, CHIRP CSV rows and settings; nothing is sent |
+| memory_lists | Lists of an image beside its channels (zones, scan lists, contacts, messages), on radios whose definition has them |
+| memory_plan | Edits on the latest backup: channel changes, clears, CHIRP CSV rows, settings and list entries; nothing is sent |
 | memory_write | Write a plan after the operator confirms it |
 | memory_verify | Read the radio back after a write and compare it byte for byte with the written image |
-| memory_diff | Channel and setting differences between two images |
+| memory_diff | Channel, setting and list differences between two images |
 | memory_export | An image as a CHIRP .img file on the host, or as CHIRP CSV text |
 
 A normal session: `memory_backup`, `memory_channels`, `memory_plan`, `memory_write`, then `memory_verify` with the written image. Radios that do not confirm the data they receive (the FT-70D) report `verified: false` from `memory_write`; only `memory_verify` shows what they hold.
@@ -82,7 +83,7 @@ What has been tried on a radio so far: channel writes on the UV-82 and the FT-70
 ## What stops a write
 
 1. `memory.write` is false for the rig.
-2. The plan has a problem: a value the radio cannot hold, a read-only setting, or a channel or changed VFO that transmits outside the licence profile. A channel with its frequencies swapped (reverse) or in talkaround must be allowed on its receive frequency as well. A channel set to duplex `off` cannot transmit, and a transmit frequency outside the radio's own transmit ranges is allowed because the radio refuses to key there.
+2. The plan has a problem: a value the radio cannot hold, a read-only setting, a list entry, channel or setting that would name an unused channel or entry, or a channel or changed VFO that transmits outside the licence profile. A channel with its frequencies swapped (reverse) or in talkaround must be allowed on its receive frequency as well. A channel set to duplex `off` cannot transmit, and a transmit frequency outside the radio's own transmit ranges is allowed because the radio refuses to key there.
 3. The plan was not made from the rig's latest backup.
 4. The operator does not type the code shown with the changes. The client asks through MCP elicitation; a client that cannot ask gets an error, and nothing is written. A wrong code or a decline discards the plan.
 
@@ -144,6 +145,7 @@ A definition is JSON with `"format": "rigwarden-radio/1"`. Offsets are bytes in 
   - `derived`: bits that follow the frequency (`from_freq` [low, high, value] rows and a `default`)
   - `empty_when`: conditions (`bits` equals, `raw` bytes in a hex list, `num` in a list, equal to the channel index or, with `at_most_index`, a channel count); any one means the slot is unused
   - `create`, `clear`: operations (`fill` a table entry, set `bits`) for a new channel and for clearing one; or `edit_only`, the reason why channels can only be changed
+  - `stored_count`: a num with the number of channels in use, on a radio that keeps them without gaps: only the next channel can be added and only the last cleared
   - `locked`: channel numbers that are reported but never changed, each with the reason
   - `refuse_clear_if`: conditions with a `reason`, including `references` (slots pointing at channels, as banks, zones and scan lists hold; `groups` and `group_stride` for many lists)
 
@@ -151,9 +153,18 @@ A definition is JSON with `"format": "rigwarden-radio/1"`. Offsets are bytes in 
   - `number`: `min` and `max` or a list of `ranges`, in the unit shown; value = stored * `scale` + `add`; `stored` is `uint` (default, with `endian`), `bcd` or `digit_bytes` (one decimal digit per byte); `special` names stored values, such as `{"off": 0}`; `unit` is shown
   - `choice`: `values`, a list in stored order or an object of name and stored value
   - `bool`: stored 1 for true, or 0 with `inverted`
-  - `text`: `charset` and `pad`; `digits`: `digits` gives the character for each stored value (a space marks an unused one), `pad` ends the code, and `digits_when` (`at`, `size`, `match`, `digits`) gives other characters for radios with a matching text in the image. `full` asks for all characters or none, `pattern` is a regular expression a text must match
+  - `text`: `charset` and `pad`; `digits`: `digits` gives the character for each stored value (a space marks an unused one), `pad` ends the code, and `digits_when` (`at`, `size`, `match`, `digits`) gives other characters for radios with a matching text in the image. `length_at` is a byte that holds the text's length, `full` asks for all characters or none, `pattern` is a regular expression a text must match
   - `channel`: a memory number, stored counting from 0; `none` is the stored value for no channel
 - Any kind also takes `count` with `stride`, and `first` or a list of `items`, to declare several alike (`{n}` in the name and label is replaced); `copies` (offsets that hold the same value); `also` (bits or `hex` bytes written with it); `from_freq` (bits that follow a frequency); `differs_from` (a setting that must hold another value); `when` (`at`, `size`, `match`: only for radios with a matching text in the image, such as a firmware version); `note`; and `read_only` with the reason
+- `lists`: zones, scan lists, contacts, messages and the like, `"name": {"label", "max", "tables", "used", "fields"}`:
+  - `first` (default 1) and `max`: the entries' numbers; `tables`: as for channels, one entry per number
+  - `used`: `count` (`at`, `size`, `endian`: how many entries are stored; they are kept without gaps, so only the next one can be added and only the last removed) or `bitmap` (`at`, one bit per entry, `inverted` when 0 means used) or `always` (entries that are always there)
+  - `blank`: what a new or removed entry holds, per table: `fill` (a byte value) and `set` (`hex` bytes by position)
+  - `fields`: declared like `settings`, with `at` counted in the entry of `table` (default the first one); `needed` marks one a new entry must give. The kind `members` holds numbers of channels or of entries of another list (`of`), or plain numbers such as DMR IDs (`numbers`: lowest and highest): `at`, `size`, `max`, `stride`, `add` (what is stored for the first number) and one of `end` (the value that ends the list), `count_at` (the byte with their number) or `free` (an empty slot; members then keep their slots, in no order). With `free`: `keep_mask` (a slot with one of these bits names something else and is kept) and `shown` (`at`, `stride`: a pointer per entry to a used slot, as a byte offset; `if_set` leaves an unset one alone)
+  - `order`: tables the radio finds entries by: `at`, `size`, `endian`, `by` (the field they are sorted by), `add` (what is stored for the first number), `tag` (`field` and `shift`: a choice stored in the upper bits) and `free` (what fills the rest)
+  - `counts`: `at`, `size`, `endian`: how many entries there are, or only those whose `field` has a `value`
+  - `current`: `field`, `entry`, `member`: where the image keeps the entry and slot the radio is on; both stay on one that exists
+  - a number in `settings`, `extra` or `fields` may carry `refers_to` (`channels` or a list's name)
 - `settings_like`: take the settings, `vfos` and `areas` of a built-in definition; own entries come on top, `null` leaves one out
 - `vfos`: `name` and the settings that hold its `freq`, `shift` (off, +, -), `offset`, `power` and `bandwidth` (wide, narrow), so that a changed VFO gets the licence check
 - `areas`: `at`, `size`, `holds`, `why`: documented parts of the image that no tool edits
