@@ -4,7 +4,7 @@
  "vendor": "Baofeng",
  "model": "UV-82",
  "notes": [
-  "Channels 0-127. Settings, DTMF codes and the auxiliary block (band limits, squelch thresholds) are never written.",
+  "Settings are read and written (memory_settings). Turn the radio off and on after a write, so that it reads them again. Squelch thresholds and band limits are read only.",
   "Same memory map as the UV-5R; the identification, the name characters (lower case too) and the top of the UHF range differ.",
   "The UV-82HP answers to the same identification but stores three power levels differently. A radio whose firmware version is not a UV-82's can be read, never written.",
   "Some radios hide the version (it reads ???????). If menu 2 (TXP) offers HIGH and LOW only, with no MID, it is a UV-82: set memory.firmware for that rig.",
@@ -44,6 +44,10 @@
    [
     3584,
     6144
+   ],
+   [
+    7904,
+    7920
    ]
   ]
  },
@@ -209,6 +213,18 @@
      "scan": 1
     }
    }
+  },
+  "extra": {
+   "busy_lock": {"label": "No transmit while the channel is busy", "kind": "bool", "at": 15, "shift": 3, "width": 1},
+   "ptt_id": {"label": "PTT-ID is sent at", "kind": "choice", "at": 15, "shift": 0, "width": 2, "values": ["off", "start", "end", "both"]},
+   "signal_code": {"label": "PTT-ID code", "kind": "number", "at": 12, "shift": 0, "width": 4, "min": 1, "max": 15, "add": 1}
   }
+ },
+ "settings_like": "baofeng-uv-5r",
+ "settings": {
+  "vfo_{n}_freq": {"label": "VFO {n} frequency", "group": "vfo", "kind": "number", "at": 3856, "size": 8, "stored": "digit_bytes", "scale": 10, "unit": "Hz", "ranges": [[130000000, 176000000], [400000000, 521000000]], "from_freq": {"at": 3874, "shift": 0, "width": 1, "ranges": [[400000000, 521000000, 1]], "default": 0}, "items": ["A", "B"], "stride": 32},
+  "roger_receive": {"label": "Roger beep at the end of a reception", "group": "menu", "kind": "choice", "at": 3664, "values": ["off", "A", "B"]},
+  "vfo_channel_key": {"label": "VFO/MR key switches the mode", "group": "menu", "kind": "bool", "at": 3667, "shift": 0, "width": 1, "note": "UV-82C only"},
+  "single_ptt": {"label": "Both PTT keys work as one", "group": "menu", "kind": "bool", "at": 3667, "shift": 1, "width": 1, "note": "UV-82C only"}
  }
 }

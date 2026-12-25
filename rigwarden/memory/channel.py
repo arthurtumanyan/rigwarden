@@ -9,7 +9,7 @@ from __future__ import annotations
 import csv
 import io
 import re
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 
 CTCSS_TONES = (
     67.0, 69.3, 71.9, 74.4, 77.0, 79.7, 82.5, 85.4, 88.5, 91.5, 94.8, 97.4,
@@ -83,6 +83,7 @@ class Channel:
     rx_tone: str = ""
     power: str = ""        # a power level name of the radio
     skip: bool = False     # left out of the scan
+    extra: dict = field(default_factory=dict)   # further fields of this radio's channels, by name
 
     def tx_hz(self) -> int | None:
         """The transmit frequency, or None when the channel cannot transmit."""
@@ -99,13 +100,15 @@ class Channel:
     def as_dict(self) -> dict:
         data = asdict(self)
         data["tx_hz"] = self.tx_hz()
+        if not self.extra:
+            del data["extra"]
         return data
 
 
 def channel_from_dict(data: dict) -> Channel:
     """Build a channel from tool input, checking only the radio-neutral rules."""
     known = {"number", "freq_hz", "name", "duplex", "offset_hz", "mode", "tx_tone", "rx_tone",
-             "power", "skip"}
+             "power", "skip", "extra"}
     unknown = set(data) - known - {"tx_hz"}
     if unknown:
         raise ChannelError(f"unknown channel fields: {', '.join(sorted(unknown))}")
@@ -116,6 +119,7 @@ def channel_from_dict(data: dict) -> Channel:
             offset_hz=int(data.get("offset_hz", 0)), mode=str(data.get("mode", "FM")).upper(),
             tx_tone=str(data.get("tx_tone", "")), rx_tone=str(data.get("rx_tone", "")),
             power=str(data.get("power", "")), skip=bool(data.get("skip", False)),
+            extra=dict(data.get("extra", {})),
         )
     except KeyError as exc:
         raise ChannelError(f"channel field missing: {exc.args[0]}") from exc

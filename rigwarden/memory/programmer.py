@@ -5,7 +5,8 @@ A write goes through four gates, all on the station host:
 1. the rig's ``memory.write`` is true in the station config;
 2. the plan has no problems: every channel it adds or changes fits the radio, and
    every one that can transmit does so inside the licence profile (or outside the
-   radio's own transmit ranges, where the radio cannot key at all);
+   radio's own transmit ranges, where the radio cannot key at all); a VFO whose
+   settings it changes is held to the same rule, and read-only settings stay as they are;
 3. the plan was made from the rig's latest backup;
 4. the operator confirms that one write, through the client, by typing the code
    shown with the changes.
@@ -43,6 +44,7 @@ class Plan:
     image: str
     code: str
     changes: list[dict]
+    settings: list[dict]
     problems: list[str]
     warnings: list[str]
     created: float
@@ -56,17 +58,20 @@ class Plan:
 
 def tx_verdict(ch: Channel, definition: RadioDefinition, profile: Profile,
                station_max_power_w: float) -> tuple[bool, str]:
-    """Whether a channel may hold its transmit frequency under the licence."""
-    tx = ch.tx_hz()
-    if tx is None:
-        return True, "receive only"
-    if not any(low <= tx <= high for low, high in definition.tx_ranges_hz):
-        return True, f"the {definition.model} cannot transmit on {tx} Hz"
-    watts = definition.power_watts().get(ch.power, max(definition.power_watts().values(), default=1.0))
-    verdict = licence_check(profile, dial_hz=tx, rig_mode="AM" if ch.mode in ("AM", "NAM") else "FM",
-                            emission="phone", bandwidth_hz=BANDWIDTH_HZ[ch.mode], power_w=watts,
-                            station_max_power_w=station_max_power_w)
-    return verdict.allowed, "; ".join(verdict.reasons)
+    """Whether a channel may hold its transmit frequencies under the licence."""
+    allowed, reason = True, "receive only"
+    for tx in definition.transmit_frequencies(ch):
+        if not any(low <= tx <= high for low, high in definition.tx_ranges_hz):
+            reason = f"the {definition.model} cannot transmit on {tx} Hz"
+            continue
+        watts = definition.power_watts().get(ch.power, max(definition.power_watts().values(), default=1.0))
+        verdict = licence_check(profile, dial_hz=tx, rig_mode="AM" if ch.mode in ("AM", "NAM") else "FM",
+                                emission="phone", bandwidth_hz=BANDWIDTH_HZ[ch.mode], power_w=watts,
+                                station_max_power_w=station_max_power_w)
+        allowed, reason = verdict.allowed, "; ".join(verdict.reasons)
+        if not allowed:
+            break
+    return allowed, reason
 
 
 class Programmer:
@@ -150,14 +155,25 @@ class Programmer:
         return {"image": image_id, "radio": definition.id, "source": meta["source"],
                 "channels": [c.as_dict() for c in channels], "undecodable": problems}
 
+    def settings(self, image_id: str, group: str = "") -> dict:
+        image, meta, definition = self._image(image_id)
+        listed = definition.list_settings(image)
+        if group:
+            listed = [s for s in listed if s["group"] == group]
+        return {"image": image_id, "radio": definition.id, "source": meta["source"], "settings": listed,
+                "groups": sorted({f.spec.get("group", "") for f in definition.settings.values()}),
+                "not_editable": [{k: area[k] for k in ("holds", "why")} for area in definition.areas],
+                "undocumented_bytes": sum(stop - start for start, stop in definition.undocumented(image))}
+
     def diff(self, image_a: str, image_b: str) -> dict:
         a, meta_a, definition = self._image(image_a)
         b, meta_b, _ = self._image(image_b)
         if meta_a["radio"] != meta_b["radio"]:
             raise ProgrammingError("the two images belong to different radios")
-        return {"radio": definition.id, "changes": _diff(definition, a, b)}
+        return {"radio": definition.id, "changes": _diff(definition, a, b),
+                "settings": _settings_diff(definition, a, b)}
 
-    def plan(self, rig_id: str, changes: list[dict], clear: list[int], csv_text: str) -> dict:
+    def plan(self, rig_id: str, changes: list[dict], clear: list[int], csv_text: str, settings: dict) -> dict:
         link = self._link(rig_id)
         definition = self.definitions[link.radio]
         base_id = self.store.latest_backup(rig_id)
@@ -185,8 +201,11 @@ class Programmer:
                 definition.apply(work, ch.number, ch)
             except ChannelError as exc:
                 problems.append(str(exc))
+        problems += definition.write_settings(work, settings)
         definition.apply_checksums(work)
         diff = _diff(definition, base, bytes(work))
+        settings_diff = _settings_diff(definition, base, bytes(work))
+        problems += self._vfo_problems(definition, work, {item["name"] for item in settings_diff})
         warnings = []
         for item in diff:
             if item["after"] is None:
@@ -206,21 +225,39 @@ class Programmer:
                                              "parent": base_id})
         self._expire()
         plan = Plan(id=secrets.token_hex(4), rig=rig_id, radio=definition.id, base=base_id, image=meta["id"],
-                    code=secrets.token_hex(2).upper(), changes=diff, problems=problems, warnings=warnings,
-                    created=time.time())
+                    code=secrets.token_hex(2).upper(), changes=diff, settings=settings_diff,
+                    problems=problems, warnings=warnings, created=time.time())
         self.plans[plan.id] = plan
         return plan.summary()
+
+    def _vfo_problems(self, definition: RadioDefinition, work: bytearray, changed: set[str]) -> list[str]:
+        """The licence check of every VFO that has a changed setting."""
+        problems = []
+        for vfo in definition.vfos:
+            if not changed.intersection(vfo.values()):
+                continue
+            try:
+                ok, reason = tx_verdict(definition.vfo_channel(work, vfo), definition, self.profile, self.max_power)
+            except ChannelError as exc:
+                ok, reason = False, str(exc)
+            if not ok:
+                problems.append(f"{vfo['name']}: transmit not allowed: {reason}")
+        return problems
 
     @staticmethod
     def _merge(definition: RadioDefinition, work: bytearray, fields: dict, whole: bool) -> Channel:
         if "number" not in fields:
             raise ChannelError("each change needs a channel number")
+        if not isinstance(fields.get("extra", {}), dict):
+            raise ChannelError("extra must be an object of field names and values")
         number = int(fields["number"])
         current = definition.decode(work, number) if number in definition.numbers else None
         if current is not None and not whole:
             merged = {**asdict(current), **fields}
         else:
             merged = dict(fields)
+        if current is not None:
+            merged["extra"] = {**current.extra, **fields.get("extra", {})}
         if not merged.get("power"):
             merged["power"] = current.power if current else definition.default_power()
         channel = channel_from_dict(merged)
@@ -248,15 +285,18 @@ class Programmer:
             raise ProgrammingError("the plan has problems: " + "; ".join(plan.problems))
         if self.store.latest_backup(plan.rig) != plan.base:
             raise ProgrammingError("a newer backup of this radio exists; make the plan again from it")
-        if not plan.changes:
+        if not plan.changes and not plan.settings:
             raise ProgrammingError("the plan changes nothing")
         definition = self.definitions[plan.radio]
-        lines = [f"Write {len(plan.changes)} channel change(s) to {definition.vendor} {definition.model} "
+        counts = [f"{len(items)} {what} change(s)" for items, what in
+                  ((plan.changes, "channel"), (plan.settings, "setting")) if items]
+        lines = [f"Write {' and '.join(counts)} to {definition.vendor} {definition.model} "
                  f"({plan.rig}, {link.port}):"]
         for item in plan.changes[:20]:
             lines.append("  " + _describe(item))
         if len(plan.changes) > 20:
             lines.append(f"  and {len(plan.changes) - 20} more")
+        lines += [f"  {item['label']}: {item['before']!r} -> {item['after']!r}" for item in plan.settings]
         protocol = protocol_for(definition.protocol, definition.image_size)
         if not protocol.random_access:
             lines.append("Put the radio in clone mode and set it to receive before you confirm.")
@@ -288,7 +328,7 @@ class Programmer:
             finally:
                 port.close()
         self.store.record("write", plan.rig, plan.image, base=plan.base)
-        result.update(image=plan.image, changes=len(plan.changes))
+        result.update(image=plan.image, changes=len(plan.changes), settings=len(plan.settings))
         if not result["verified"]:
             result["next"] = ("the radio did not confirm the data; read it back with memory_verify "
                               "(Yaesu: put the radio in clone mode and start sending on it)")
@@ -303,11 +343,11 @@ class Programmer:
         backup = self.backup(rig_id)
         held, _, _ = self._image(backup["image"])
         differing = sum(1 for x, y in zip(expected, held) if x != y) + abs(len(expected) - len(held))
-        changes = _diff(definition, expected, held)
+        changes, settings = _diff(definition, expected, held), _settings_diff(definition, expected, held)
         matches = differing == 0
         self.store.record("verify", rig_id, backup["image"], expected=image_id, matches=matches)
         return {"image": image_id, "backup": backup["image"], "matches": matches,
-                "differing_bytes": differing, "changes": changes}
+                "differing_bytes": differing, "changes": changes, "settings": settings}
 
     def export(self, image_id: str, fmt: str) -> dict:
         image, _, definition = self._image(image_id)
@@ -338,10 +378,22 @@ def _diff(definition: RadioDefinition, a: bytes, b: bytes) -> list[dict]:
             change, fields = "cleared", []
         else:
             change = "changed"
-            fields = [k for k in asdict(old) if getattr(old, k) != getattr(new, k)]
+            fields = [k for k in asdict(old) if k != "extra" and getattr(old, k) != getattr(new, k)]
+            fields += [k for k in definition.extras if old.extra.get(k) != new.extra.get(k)]
         out.append({"number": number, "change": change, "before": old.as_dict() if old else None,
                     "after": new.as_dict() if new else None, "fields": fields})
     return out
+
+
+def _settings_diff(definition: RadioDefinition, a: bytes, b: bytes) -> list[dict]:
+    """Settings that differ. A stored value the definition does not know is shown as its bytes."""
+    before, after = definition.setting_values(a), definition.setting_values(b)
+
+    def shown(held: dict | None):
+        return None if held is None else f"stored {held['stored']}" if "stored" in held else held["value"]
+
+    return [{"name": name, "label": item.label, "before": shown(before.get(name)), "after": shown(after.get(name))}
+            for name, item in definition.settings.items() if before.get(name) != after.get(name)]
 
 
 def _slot_bytes(definition: RadioDefinition, image: bytes, number: int) -> bytes:

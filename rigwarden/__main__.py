@@ -112,13 +112,23 @@ def radio_check(path: Path, image_path: Path | None) -> int:
     if definition.checksums and not definition.checksums_ok(image):
         print("checksum: does not match")
     print_channels(definition, image)
+    for item in definition.list_settings(image):
+        shown = f"stored {item['stored']}" if "stored" in item else item["value"]
+        print(f"     {item['name']:<28} {shown!r:<18} {item['label']}{' (read only)' if 'read_only' in item else ''}")
     result = roundtrip(definition, image)
     print(f"{result['channels']} channels; {len(result['problems'])} problems; "
-          f"{len(result['changed_offsets'])} bytes differ when every channel is rewritten as new")
+          f"{len(result['changed_offsets'])} bytes differ when every channel and setting is rewritten as new")
     for problem in result["problems"]:
         print(f"  problem: {problem}")
     if result["changed_offsets"]:
         print("  first differing offsets: " + ", ".join(f"{o:#06x}" for o in result["changed_offsets"][:8]))
+    for item in result["unreadable_settings"]:
+        print(f"  not a known value: {item}")
+    unknown = definition.undocumented(image)
+    print(f"{sum(stop - start for start, stop in unknown)} bytes are not described by the definition")
+    for start, stop in unknown:
+        blank = set(image[start:stop]) <= {0x00} or set(image[start:stop]) <= {0xFF}
+        print(f"  {start:#07x}-{stop - 1:#07x}{' (blank)' if blank else ''}")
     return 1 if result["problems"] else 0
 
 

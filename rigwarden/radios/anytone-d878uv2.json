@@ -4,8 +4,8 @@
  "vendor": "AnyTone",
  "model": "AT-D878UVII",
  "notes": [
-  "Channels 1-4000 only: zones, scan lists, contacts, radio IDs and settings are read to check references and never written.",
-  "FM channels can be added and edited. DMR channels can be renamed and retuned, but new DMR channels need a contact, colour code and time slot: make those on the radio or with its own software.",
+  "Channels 1-4000 only: zones and scan lists are read to check references and never written. The menu settings, contacts and radio IDs are in parts of the radio's memory that the image does not hold.",
+  "FM channels can be added and edited. DMR channels can be edited, with their contact, colour code, time slot and lists in extra; make new DMR channels on the radio or with its own software.",
   "A channel that is in a zone or a scan list is not cleared; take it out first. A new channel is in no zone until you add it.",
   "The codeplug layout follows qdmr's documentation of the D878UVII; check a backup against the radio before the first write.",
   "CHIRP has no driver for this radio, so exported .img files are for rigwarden only; CSV export works."
@@ -361,6 +361,28 @@
      "value": 3
     }
    ]
+  },
+  "extra": {
+   "color_code": {"label": "DMR colour code", "kind": "number", "at": 32, "min": 0, "max": 15},
+   "time_slot": {"label": "DMR time slot", "kind": "number", "at": 33, "shift": 0, "width": 1, "min": 1, "max": 2, "add": 1},
+   "contact": {"label": "DMR transmit contact", "kind": "number", "at": 20, "size": 4, "min": 1, "max": 10000, "add": 1, "note": "The number as the CPS lists it; make sure that it exists"},
+   "radio_id": {"label": "DMR radio ID entry", "kind": "number", "at": 24, "min": 1, "max": 250, "add": 1, "note": "The number as the CPS lists it; make sure that it exists"},
+   "group_list": {"label": "DMR receive group list", "kind": "number", "at": 28, "min": 1, "max": 250, "add": 1, "special": {"none": 255}, "note": "The number as the CPS lists it; make sure that it exists"},
+   "scan_list": {"label": "Scan list", "kind": "number", "at": 27, "min": 1, "max": 250, "add": 1, "special": {"none": 255}, "note": "The number as the CPS lists it; make sure that it exists"},
+   "talkaround": {"label": "Transmit on the receive frequency", "kind": "bool", "at": 9, "shift": 7, "width": 1, "transmits_on_receive": true},
+   "call_confirm": {"label": "DMR private call confirmation", "kind": "bool", "at": 9, "shift": 6, "width": 1},
+   "optional_signal": {"label": "Optional signalling", "kind": "choice", "at": 26, "shift": 4, "width": 2, "values": ["off", "DTMF", "2-tone", "5-tone"]},
+   "sms_confirm": {"label": "DMR message confirmation", "kind": "bool", "at": 33, "shift": 1, "width": 1},
+   "simplex_tdma": {"label": "DMR simplex on two time slots", "kind": "bool", "at": 33, "shift": 2, "width": 1},
+   "adaptive_tdma": {"label": "DMR adaptive time slot", "kind": "bool", "at": 33, "shift": 4, "width": 1},
+   "receive_gps": {"label": "Receive positions", "kind": "bool", "at": 33, "shift": 5, "width": 1},
+   "lone_worker": {"label": "Lone worker alarm", "kind": "bool", "at": 33, "shift": 7, "width": 1}
   }
- }
+ },
+ "areas": [
+  {"at": 512512, "size": 32, "holds": "Which zones exist", "why": "it follows the zones"},
+  {"at": 512544, "size": 128000, "holds": "Channels of the 250 zones", "why": "set them on the radio or in its CPS"},
+  {"at": 640544, "size": 32, "holds": "Which scan lists exist", "why": "it follows the scan lists"},
+  {"at": 640576, "size": 128000, "holds": "The 250 scan lists", "why": "set them on the radio or in its CPS"}
+ ]
 }

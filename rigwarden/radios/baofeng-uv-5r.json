@@ -4,7 +4,7 @@
  "vendor": "Baofeng",
  "model": "UV-5R",
  "notes": [
-  "Channels 0-127. Settings, DTMF codes and the auxiliary block (band limits, squelch thresholds) are never written.",
+  "Settings are read and written (memory_settings). Turn the radio off and on after a write, so that it reads them again. Squelch thresholds and band limits are read only.",
   "Images are 8 identification bytes, the main memory (radio 0x0000-0x17FF) and the auxiliary block (radio 0x1EC0-0x1FFF), as CHIRP keeps them.",
   "Turn the radio on with the cable already plugged in and the volume up."
  ],
@@ -35,6 +35,10 @@
    [
     3584,
     6144
+   ],
+   [
+    7904,
+    7920
    ]
   ]
  },
@@ -200,6 +204,77 @@
      "scan": 1
     }
    }
+  },
+  "extra": {
+   "busy_lock": {"label": "No transmit while the channel is busy", "kind": "bool", "at": 15, "shift": 3, "width": 1},
+   "ptt_id": {"label": "PTT-ID is sent at", "kind": "choice", "at": 15, "shift": 0, "width": 2, "values": ["off", "start", "end", "both"]},
+   "signal_code": {"label": "PTT-ID code", "kind": "number", "at": 12, "shift": 0, "width": 4, "min": 1, "max": 15, "add": 1}
   }
- }
+ },
+ "settings": {
+  "squelch": {"label": "Squelch level", "group": "menu", "kind": "number", "at": 3624, "min": 0, "max": 9},
+  "battery_saver": {"label": "Battery saver", "group": "menu", "kind": "choice", "at": 3627, "values": ["off", "1:1", "1:2", "1:3", "1:4"]},
+  "vox": {"label": "VOX level", "group": "menu", "kind": "number", "at": 3628, "min": 1, "max": 10, "special": {"off": 0}},
+  "backlight": {"label": "Backlight time", "group": "menu", "kind": "number", "at": 3630, "min": 1, "max": 24, "unit": "s", "special": {"off": 0}},
+  "dual_watch": {"label": "Dual watch", "group": "menu", "kind": "bool", "at": 3631},
+  "dual_watch_tx": {"label": "Dual watch transmit priority", "group": "menu", "kind": "choice", "at": 3658, "values": ["off", "A", "B"]},
+  "beep": {"label": "Key beep", "group": "menu", "kind": "bool", "at": 3632},
+  "transmit_timeout": {"label": "Transmit time limit", "group": "menu", "kind": "number", "at": 3633, "min": 15, "max": 600, "scale": 15, "add": 15, "unit": "s"},
+  "voice": {"label": "Voice prompts", "group": "menu", "kind": "choice", "at": 3638, "values": ["off", "English", "Chinese"], "when": {"at": 6200, "size": 14, "match": "^(?!.*BFB([01]\\d\\d|2[0-8]\\d|290))"}},
+  "scan_resume": {"label": "Scan resumes", "group": "menu", "kind": "choice", "at": 3642, "values": ["after a time", "when the signal ends", "never"], "shift": 0, "width": 2},
+  "display_{n}": {"label": "Display {n} shows", "group": "menu", "kind": "choice", "at": 3645, "items": ["A", "B"], "stride": 1, "values": ["channel number", "name", "frequency"]},
+  "busy_lock": {"label": "Busy channel lockout", "group": "menu", "kind": "bool", "at": 3647},
+  "key_auto_lock": {"label": "Automatic key lock", "group": "menu", "kind": "bool", "at": 3648},
+  "led_standby": {"label": "Backlight colour in standby", "group": "menu", "kind": "choice", "at": 3653, "values": ["off", "blue", "orange", "purple"]},
+  "led_receive": {"label": "Backlight colour on receive", "group": "menu", "kind": "choice", "at": 3654, "values": ["off", "blue", "orange", "purple"]},
+  "led_transmit": {"label": "Backlight colour on transmit", "group": "menu", "kind": "choice", "at": 3655, "values": ["off", "blue", "orange", "purple"]},
+  "alarm_mode": {"label": "Alarm mode", "group": "menu", "kind": "choice", "at": 3656, "values": ["site", "tone", "code"]},
+  "tail_elimination": {"label": "Squelch tail elimination between handhelds", "group": "menu", "kind": "bool", "at": 3659},
+  "repeater_tail": {"label": "Squelch tail elimination through a repeater", "group": "menu", "kind": "number", "at": 3660, "min": 1, "max": 10, "special": {"off": 0}},
+  "repeater_tail_delay": {"label": "Delay of the repeater squelch tail", "group": "menu", "kind": "number", "at": 3661, "min": 100, "max": 1000, "scale": 100, "unit": "ms", "special": {"off": 0}},
+  "roger_beep": {"label": "Roger beep on transmit", "group": "menu", "kind": "bool", "at": 3663},
+  "fm_radio": {"label": "FM broadcast radio on the CALL key", "group": "menu", "kind": "bool", "at": 3666, "shift": 4, "width": 1},
+  "reset_menu": {"label": "RESET menu available", "group": "menu", "kind": "bool", "at": 3666, "shift": 1, "width": 1},
+  "all_menus": {"label": "All menus available", "group": "menu", "kind": "bool", "at": 3666, "shift": 0, "width": 1},
+  "active_display": {"label": "Active display", "group": "vfo", "kind": "choice", "at": 3666, "values": ["A", "B"], "shift": 7, "width": 1},
+  "work_mode": {"label": "Mode at power on", "group": "vfo", "kind": "choice", "at": 3668, "values": ["frequency", "channel"]},
+  "key_lock": {"label": "Keypad locked", "group": "vfo", "kind": "bool", "at": 3669},
+  "channel_{n}": {"label": "Channel shown on display {n}", "group": "vfo", "kind": "channel", "at": 3710, "shift": 0, "width": 7, "items": ["A", "B"], "stride": 1},
+  "vfo_{n}_freq": {"label": "VFO {n} frequency", "group": "vfo", "kind": "number", "at": 3856, "size": 8, "stored": "digit_bytes", "scale": 10, "unit": "Hz", "ranges": [[130000000, 176000000], [400000000, 520000000]], "from_freq": {"at": 3874, "shift": 0, "width": 1, "ranges": [[400000000, 521000000, 1]], "default": 0}, "items": ["A", "B"], "stride": 32},
+  "vfo_{n}_shift": {"label": "VFO {n} repeater shift", "group": "vfo", "kind": "choice", "at": 3876, "shift": 4, "width": 2, "values": ["off", "+", "-"], "items": ["A", "B"], "stride": 32},
+  "vfo_{n}_offset": {"label": "VFO {n} repeater offset", "group": "vfo", "kind": "number", "at": 3864, "size": 6, "stored": "digit_bytes", "scale": 1000, "min": 0, "max": 999999000, "unit": "Hz", "items": ["A", "B"], "stride": 32},
+  "vfo_{n}_power": {"label": "VFO {n} power", "group": "vfo", "kind": "choice", "at": 3879, "shift": 7, "width": 1, "values": ["High", "Low"], "items": ["A", "B"], "stride": 32},
+  "vfo_{n}_bandwidth": {"label": "VFO {n} bandwidth", "group": "vfo", "kind": "choice", "at": 3879, "shift": 6, "width": 1, "values": ["wide", "narrow"], "items": ["A", "B"], "stride": 32},
+  "vfo_{n}_step": {"label": "VFO {n} tuning step (kHz)", "group": "vfo", "kind": "choice", "at": 3878, "shift": 4, "width": 3, "values": ["2.5", "5", "6.25", "10", "12.5", "20", "25", "50"], "items": ["A", "B"], "stride": 32, "when": {"at": 6200, "size": 14, "match": "^(?!.*BFB([01]\\d\\d|2[0-8]\\d|290))"}},
+  "vfo_{n}_signal_code": {"label": "VFO {n} PTT-ID code", "group": "vfo", "kind": "number", "at": 3876, "shift": 0, "width": 4, "min": 1, "max": 15, "add": 1, "items": ["A", "B"], "stride": 32},
+  "ptt_id_code_{n}": {"label": "PTT-ID code {n}", "group": "dtmf", "kind": "digits", "at": 2824, "size": 5, "pad": 255, "digits": "0123456789 *#ABCD", "count": 15, "stride": 16},
+  "ani_code": {"label": "ANI code", "group": "dtmf", "kind": "digits", "at": 3250, "size": 5, "pad": 255, "digits": "0123456789"},
+  "ani_send": {"label": "ANI code is sent at", "group": "dtmf", "kind": "choice", "at": 3255, "values": ["off", "start", "end", "both"], "shift": 0, "width": 2},
+  "alarm_code": {"label": "Alarm code", "group": "dtmf", "kind": "digits", "at": 3218, "size": 3, "pad": 255, "digits": "0123456789 *#ABCD"},
+  "dtmf_sidetone": {"label": "DTMF tones heard in the speaker", "group": "dtmf", "kind": "choice", "at": 3640, "values": ["off", "keys", "ANI", "both"]},
+  "dtmf_on_time": {"label": "DTMF tone length", "group": "dtmf", "kind": "number", "at": 3258, "min": 50, "max": 2000, "scale": 10, "add": 50, "unit": "ms"},
+  "dtmf_off_time": {"label": "DTMF pause length", "group": "dtmf", "kind": "number", "at": 3259, "min": 50, "max": 2000, "scale": 10, "add": 50, "unit": "ms"},
+  "ptt_id_delay": {"label": "PTT-ID delay", "group": "dtmf", "kind": "number", "at": 3644, "min": 0, "max": 50},
+  "power_on_display": {"label": "Power-on display", "group": "startup", "kind": "choice", "at": 3662, "values": ["full", "message"]},
+  "power_on_line_{n}": {"label": "Power-on message, line {n}", "group": "startup", "kind": "text", "at": 6184, "size": 7, "pad": 32, "charset": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~", "count": 2, "stride": 7},
+  "firmware_line_{n}": {"label": "Firmware message, line {n}", "group": "startup", "kind": "text", "at": 6200, "size": 7, "pad": 32, "charset": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~", "count": 2, "stride": 7, "read_only": "it names the firmware"},
+  "service_line_{n}": {"label": "Message shown with 6 held at power on, line {n}", "group": "startup", "kind": "text", "at": 6168, "size": 7, "pad": 32, "charset": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~", "count": 2, "stride": 7, "read_only": "it names the production batch"},
+  "squelch_vhf_{n}": {"label": "VHF squelch threshold for level {n}", "group": "calibration", "kind": "number", "at": 6312, "min": 0, "max": 255, "count": 10, "first": 0, "stride": 1, "when": {"at": 6200, "size": 14, "match": "^(?!.*BFB([01]\\d\\d|2[0-8]\\d|290))"}, "read_only": "factory calibration: only this radio's own backup restores it"},
+  "squelch_uhf_{n}": {"label": "UHF squelch threshold for level {n}", "group": "calibration", "kind": "number", "at": 6344, "min": 0, "max": 255, "count": 10, "first": 0, "stride": 1, "when": {"at": 6200, "size": 14, "match": "^(?!.*BFB([01]\\d\\d|2[0-8]\\d|290))"}, "read_only": "factory calibration: only this radio's own backup restores it"},
+  "limit_{n}_transmit": {"label": "{n} transmit enabled", "group": "limits", "kind": "bool", "at": 6408, "items": ["VHF", "UHF"], "stride": 5, "when": {"at": 6200, "size": 14, "match": "^(?!.*BFB([01]\\d\\d|2[0-8]\\d|290))"}, "read_only": "it decides where the radio transmits, which the licence check relies on"},
+  "limit_{n}_low": {"label": "{n} lower band limit", "group": "limits", "kind": "number", "at": 6409, "size": 2, "stored": "bcd", "min": 1, "max": 1000, "unit": "MHz", "items": ["VHF", "UHF"], "stride": 5, "when": {"at": 6200, "size": 14, "match": "^(?!.*BFB([01]\\d\\d|2[0-8]\\d|290))"}, "read_only": "it decides where the radio transmits, which the licence check relies on"},
+  "limit_{n}_high": {"label": "{n} upper band limit", "group": "limits", "kind": "number", "at": 6411, "size": 2, "stored": "bcd", "min": 1, "max": 1000, "unit": "MHz", "items": ["VHF", "UHF"], "stride": 5, "when": {"at": 6200, "size": 14, "match": "^(?!.*BFB([01]\\d\\d|2[0-8]\\d|290))"}, "read_only": "it decides where the radio transmits, which the licence check relies on"}
+ },
+ "vfos": [
+  {"name": "VFO A", "freq": "vfo_a_freq", "shift": "vfo_a_shift", "offset": "vfo_a_offset", "power": "vfo_a_power", "bandwidth": "vfo_a_bandwidth"},
+  {"name": "VFO B", "freq": "vfo_b_freq", "shift": "vfo_b_shift", "offset": "vfo_b_offset", "power": "vfo_b_power", "bandwidth": "vfo_b_bandwidth"}
+ ],
+ "areas": [
+  {"at": 0, "size": 8, "holds": "Identification bytes", "why": "they are the radio's own and are checked before a write"},
+  {"at": 3208, "size": 10, "holds": "DTMF control codes 222 and 333", "why": "what the radio does on receiving them is not documented"},
+  {"at": 3222, "size": 28, "holds": "DTMF control codes 555, 666, 777, 60606 and 70707", "why": "what the radio does on receiving them is not documented"},
+  {"at": 3870, "size": 4, "holds": "VFO A tones", "why": "not checked on a radio; set them on the radio"},
+  {"at": 3902, "size": 4, "holds": "VFO B tones", "why": "not checked on a radio; set them on the radio"},
+  {"at": 3926, "size": 2, "holds": "FM broadcast preset", "why": "firmware versions store it in at least three ways"}
+ ]
 }

@@ -4,7 +4,7 @@
  "vendor": "Yaesu",
  "model": "FT-70D",
  "notes": [
-  "Memories 1-900. Skip search, PMS and home channels, banks and settings are kept as read.",
+  "Memories 1-900 and the set mode settings (memory_settings, numbered as on the radio). Skip search, PMS and home channels and bank members are kept as read.",
   "The radio starts each transfer: put it in ADMS mode (hold AMS and power while clipping the battery on), then press BAND to send or MODE to receive.",
   "A memory that is in a bank or is the priority channel is not cleared; take it out on the radio first.",
   "AMS memories show their current mode; changing the mode writes a fixed mode."
@@ -41,6 +41,28 @@
     "start": 0,
     "stop": 65225,
     "at": 65226
+   }
+  ],
+  "block_checksums": [
+   {
+    "start": 1482,
+    "stop": 1544,
+    "at": 1545
+   },
+   {
+    "start": 1546,
+    "stop": 1608,
+    "at": 1609
+   },
+   {
+    "start": 1610,
+    "stop": 1736,
+    "at": 1737
+   },
+   {
+    "start": 1738,
+    "stop": 1864,
+    "at": 1865
    }
   ]
  },
@@ -177,7 +199,7 @@
      "endian": "big"
     },
     "equals_index": true,
-    "reason": "it is the priority channel; choose another one on the radio first"
+    "reason": "it is the priority channel; choose another one first (setting priority_channel)"
    }
   ],
   "freq": {
@@ -499,6 +521,87 @@
      ]
     ]
    }
-  ]
- }
+  ],
+  "extra": {
+   "rf_squelch": {"label": "44 RF SQL: RF squelch", "kind": "choice", "at": 30, "shift": 0, "width": 4, "values": ["off", "S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9"]},
+   "attenuator": {"label": "ANT.ATT: attenuator", "kind": "bool", "at": 31, "shift": 5, "width": 1},
+   "bell": {"label": "08 BELL: bell on a call", "kind": "bool", "at": 31, "shift": 0, "width": 3},
+   "clock_shift": {"label": "11 CLK.SFT: clock shift", "kind": "choice", "at": 0, "shift": 4, "width": 1, "values": ["A", "B"]},
+   "show_name": {"label": "35 NM/FRQ: show the name", "kind": "bool", "at": 0, "shift": 7, "width": 1},
+   "auto_mode": {"label": "Receive mode follows the band", "kind": "bool", "at": 31, "shift": 3, "width": 1},
+   "step": {"label": "Tuning step (kHz)", "kind": "choice", "at": 1, "shift": 0, "width": 4, "values": ["5", "6.25", "8.33", "10", "12.5", "15", "20", "25", "50", "100", "9"], "also": [{"at": 0, "shift": 6, "value": 1}, {"at": 31, "shift": 4, "value": 0}]}
+  }
+ },
+ "settings": {
+  "auto_power_off": {"label": "02 APO: automatic power off", "group": "menu", "kind": "number", "at": 1213, "min": 30, "max": 720, "shift": 0, "width": 5, "scale": 30, "unit": "min", "special": {"off": 0}},
+  "busy_lock": {"label": "03 BCLO: busy channel lockout", "group": "menu", "kind": "bool", "at": 1257, "shift": 4, "width": 1},
+  "beep": {"label": "04 BEEP: beeps on", "group": "menu", "kind": "choice", "at": 1217, "values": ["off", "keys and scan", "keys"], "shift": 0, "width": 2},
+  "beep_level": {"label": "05 BEP.LVL: beep volume", "group": "menu", "kind": "number", "at": 1216, "min": 1, "max": 7, "shift": 0, "width": 3, "add": 1},
+  "beep_band_edge": {"label": "06 BEP.EDG: beep at a band edge", "group": "menu", "kind": "bool", "at": 1257, "shift": 3, "width": 1},
+  "bell_rings": {"label": "08 BELL: number of rings", "group": "menu", "kind": "number", "at": 1215, "min": 1, "max": 20, "shift": 0, "width": 5, "special": {"continuous": 21}},
+  "busy_led": {"label": "10 BSY.LED: LED on while receiving", "group": "menu", "kind": "bool", "at": 1266, "shift": 0, "width": 1},
+  "dimmer": {"label": "14 DIMMER: display brightness", "group": "display", "kind": "number", "at": 1230, "min": 1, "max": 6, "add": 1},
+  "dual_watch_interval": {"label": "21 DW INT: priority channel check interval", "group": "scan", "kind": "choice", "at": 1241, "values": ["0.1 s", "0.2 s", "0.3 s", "0.4 s", "0.5 s", "0.6 s", "0.7 s", "0.8 s", "0.9 s", "1.0 s", "1.5 s", "2.0 s", "2.5 s", "3.0 s", "3.5 s", "4.0 s", "4.5 s", "5.0 s", "5.5 s", "6.0 s", "6.5 s", "7.0 s", "7.5 s", "8.0 s", "8.5 s", "9.0 s", "9.5 s", "10.0 s"]},
+  "dual_watch_resume": {"label": "22 DW RSM: dual watch resumes", "group": "scan", "kind": "choice", "at": 1211, "values": ["2.0 s", "2.5 s", "3.0 s", "3.5 s", "4.0 s", "4.5 s", "5.0 s", "5.5 s", "6.0 s", "6.5 s", "7.0 s", "7.5 s", "8.0 s", "8.5 s", "9.0 s", "9.5 s", "10.0 s", "when the signal ends", "never"], "shift": 0, "width": 5},
+  "dual_watch_revert": {"label": "23 DW RVT: transmit on the priority channel", "group": "scan", "kind": "bool", "at": 1261, "shift": 0, "width": 1},
+  "gm_ring": {"label": "24 GM RNG: group monitor beep", "group": "digital", "kind": "choice", "at": 1214, "values": ["off", "in range", "always"], "shift": 0, "width": 2},
+  "gm_interval": {"label": "25 GM INT: group monitor interval", "group": "digital", "kind": "choice", "at": 1259, "values": ["long", "normal", "off"], "shift": 4, "width": 2},
+  "home_key": {"label": "26 HM/RV: HOME key", "group": "menu", "kind": "choice", "at": 1258, "values": ["home", "reverse"], "shift": 1, "width": 1},
+  "home_vfo": {"label": "27 HM-VFO: dial moves a home channel to the VFO", "group": "menu", "kind": "bool", "at": 1261, "shift": 3, "width": 1},
+  "lamp": {"label": "28 LAMP: display and key light", "group": "display", "kind": "choice", "at": 1236, "values": ["2 s", "3 s", "4 s", "5 s", "6 s", "7 s", "8 s", "9 s", "10 s", "continuous", "off"]},
+  "lock_mode": {"label": "30 LOCK: what the lock covers", "group": "menu", "kind": "choice", "at": 1237, "values": ["keys", "dial", "keys and dial", "PTT", "keys and PTT", "dial and PTT", "all"]},
+  "microphone_gain": {"label": "31 MCGAIN: microphone gain", "group": "menu", "kind": "number", "at": 1239, "min": 1, "max": 9, "add": 1},
+  "monitor_key": {"label": "32 M/T-CL: MONI key", "group": "menu", "kind": "choice", "at": 1258, "values": ["monitor", "1750 Hz tone"], "shift": 0, "width": 1},
+  "memory_write_mode": {"label": "34 MW MD: channel offered when storing", "group": "menu", "kind": "choice", "at": 1259, "values": ["lower", "next"], "shift": 0, "width": 1},
+  "power_on_display": {"label": "36 OPN.MSG: power-on display", "group": "display", "kind": "choice", "at": 1151, "values": ["off", "voltage", "message"]},
+  "power_on_message": {"label": "Power-on message", "group": "display", "kind": "text", "at": 1154, "size": 6, "pad": 255, "charset": "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ .,:;*#_-/&()@!?^", "also": [{"at": 1152, "hex": "0000"}, {"at": 1160, "hex": "ffffffffffffffffffff"}]},
+  "pager_answer_back": {"label": "37 PAG.ABK: pager answer back", "group": "pager", "kind": "bool", "at": 1261, "shift": 2, "width": 1},
+  "pager_receive_1": {"label": "38 PAG.CDR: pager code for receive, first number", "group": "pager", "kind": "number", "at": 1170, "min": 1, "max": 50, "add": 1, "differs_from": "pager_receive_2"},
+  "pager_receive_2": {"label": "38 PAG.CDR: pager code for receive, second number", "group": "pager", "kind": "number", "at": 1171, "min": 1, "max": 50, "add": 1},
+  "pager_transmit_1": {"label": "39 PAG.CDT: pager code for transmit, first number", "group": "pager", "kind": "number", "at": 1172, "min": 1, "max": 50, "add": 1, "differs_from": "pager_transmit_2"},
+  "pager_transmit_2": {"label": "39 PAG.CDT: pager code for transmit, second number", "group": "pager", "kind": "number", "at": 1173, "min": 1, "max": 50, "add": 1},
+  "ptt_delay": {"label": "42 PTT.DLY: PTT delay", "group": "menu", "kind": "choice", "at": 1242, "values": ["off", "20 ms", "50 ms", "100 ms", "200 ms"]},
+  "auto_repeater_shift": {"label": "45 RPT.ARS: automatic repeater shift", "group": "menu", "kind": "bool", "at": 1256, "shift": 3, "width": 1},
+  "battery_saver": {"label": "48 RXSAVE: receive battery saver", "group": "menu", "kind": "choice", "at": 1243, "values": ["off", "0.2 s", "0.3 s", "0.4 s", "0.5 s", "0.6 s", "0.7 s", "0.8 s", "0.9 s", "1.0 s", "1.5 s", "2.0 s", "2.5 s", "3.0 s", "3.5 s", "4.0 s", "4.5 s", "5.0 s", "5.5 s", "6.0 s", "6.5 s", "7.0 s", "7.5 s", "8.0 s", "8.5 s", "9.0 s", "9.5 s", "10.0 s", "15 s", "20 s", "25 s", "30 s", "35 s", "40 s", "45 s", "50 s", "55 s", "60 s"]},
+  "memory_scan_width": {"label": "49 SCM.WTH: memory scan width", "group": "scan", "kind": "choice", "at": 1691, "values": {"band": 3, "all": 4}, "copies": [1819]},
+  "vfo_scan_width": {"label": "50 SCV.WTH: VFO scan width", "group": "scan", "kind": "choice", "at": 1690, "values": {"band": 3, "all": 4}, "copies": [1818]},
+  "scan_lamp": {"label": "51 SCN.LMP: light when the scan stops", "group": "scan", "kind": "bool", "at": 1256, "shift": 5, "width": 1},
+  "scan_resume": {"label": "52 SCN.RSM: scan resumes", "group": "scan", "kind": "choice", "at": 1210, "values": ["2.0 s", "2.5 s", "3.0 s", "3.5 s", "4.0 s", "4.5 s", "5.0 s", "5.5 s", "6.0 s", "6.5 s", "7.0 s", "7.5 s", "8.0 s", "8.5 s", "9.0 s", "9.5 s", "10.0 s", "when the signal ends", "never"], "shift": 0, "width": 5},
+  "scan_restart": {"label": "53 SCN.STR: scan restarts after", "group": "scan", "kind": "choice", "at": 1244, "values": ["0.1 s", "0.2 s", "0.3 s", "0.4 s", "0.5 s", "0.6 s", "0.7 s", "0.8 s", "0.9 s", "1.0 s", "1.5 s", "2.0 s", "2.5 s", "3.0 s", "3.5 s", "4.0 s", "4.5 s", "5.0 s", "5.5 s", "6.0 s", "6.5 s", "7.0 s", "7.5 s", "8.0 s", "8.5 s", "9.0 s", "9.5 s", "10.0 s"]},
+  "squelch_split": {"label": "54 SQL.EXP: separate squelch types for receive and transmit", "group": "menu", "kind": "bool", "at": 1256, "shift": 1, "width": 1},
+  "transmit_timeout": {"label": "56 TOT: transmit time limit", "group": "menu", "kind": "number", "at": 1252, "min": 30, "max": 600, "scale": 30, "unit": "s", "special": {"off": 0}},
+  "tone_search_mute": {"label": "57 TS MUT: mute during a tone search", "group": "menu", "kind": "bool", "at": 1257, "shift": 6, "width": 1},
+  "tone_search_speed": {"label": "58 TS SPD: tone search speed", "group": "menu", "kind": "choice", "at": 1256, "values": ["fast", "slow"], "shift": 4, "width": 1},
+  "vfo_mode": {"label": "60 VFO.MOD: dial range in the VFO", "group": "menu", "kind": "choice", "at": 1256, "values": ["all", "band"], "shift": 7, "width": 1},
+  "weather_alert": {"label": "61 WX ALT: weather alert", "group": "menu", "kind": "bool", "at": 1260, "shift": 4, "width": 1, "note": "USA version only"},
+  "squelch": {"label": "Squelch level (F and MONI)", "group": "menu", "kind": "number", "at": 1178, "min": 0, "max": 15, "shift": 0, "width": 4},
+  "volume": {"label": "Volume", "group": "menu", "kind": "number", "at": 1718, "min": 0, "max": 31, "shift": 0, "width": 5, "copies": [1846]},
+  "timed_volume": {"label": "VOL key stays active for 3 s", "group": "menu", "kind": "bool", "at": 1260, "shift": 7, "width": 1, "note": "Not in the radio's menu"},
+  "memory_protect": {"label": "No memory can be stored on the radio", "group": "menu", "kind": "bool", "at": 1259, "shift": 2, "width": 1, "note": "Not in the radio's menu"},
+  "priority_channel": {"label": "Priority channel of the dual watch", "group": "scan", "kind": "channel", "at": 1484, "size": 2, "endian": "big", "none": 65535, "copies": [1548]},
+  "callsign": {"label": "64 MYCALL: call sign sent in digital modes", "group": "digital", "kind": "text", "at": 52944, "size": 10, "pad": 255, "charset": "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/", "pattern": "^[A-Z0-9]", "note": "The first character is a letter or a digit"},
+  "ams_transmit": {"label": "AMS transmit mode", "group": "digital", "kind": "choice", "at": 53116, "values": {"auto": 0, "FM": 2, "digital": 3}, "shift": 0, "width": 2},
+  "standby_beep": {"label": "07 BEP.STB: standby beep in digital mode", "group": "digital", "kind": "bool", "at": 53118, "shift": 0, "width": 1, "inverted": true},
+  "wide_mode": {"label": "16 DIG VW: voice wide mode", "group": "digital", "kind": "bool", "at": 53124, "shift": 0, "width": 1, "inverted": true},
+  "dg_id_receive": {"label": "DG-ID for receive", "group": "digital", "kind": "number", "at": 53122, "min": 0, "max": 99},
+  "dg_id_transmit": {"label": "DG-ID for transmit", "group": "digital", "kind": "number", "at": 53123, "min": 0, "max": 99},
+  "dg_id_wires_x": {"label": "63 W-DGID: WIRES-X DG-ID", "group": "digital", "kind": "number", "at": 52942, "min": 1, "max": 99, "shift": 0, "width": 7, "special": {"auto": 0}},
+  "digital_popup": {"label": "15 DIG.POP: call sign shown for", "group": "digital", "kind": "choice", "at": 53047, "values": {"off": 0, "2 s": 10, "4 s": 11, "6 s": 12, "8 s": 13, "10 s": 14, "20 s": 15, "30 s": 16, "60 s": 17, "continuous": 18}},
+  "dtmf_mode": {"label": "DTMF memories are sent", "group": "dtmf", "kind": "choice", "at": 1256, "values": ["by hand", "automatically"], "shift": 0, "width": 1},
+  "dtmf_delay": {"label": "18 DT DLY: DTMF delay", "group": "dtmf", "kind": "choice", "at": 1231, "values": ["50 ms", "250 ms", "450 ms", "750 ms", "1000 ms"]},
+  "dtmf_speed": {"label": "20 DT SPD: DTMF speed", "group": "dtmf", "kind": "choice", "at": 1256, "values": ["50 ms", "100 ms"], "shift": 2, "width": 1},
+  "dtmf_memory_{n}": {"label": "19 DT SET: DTMF memory {n}", "group": "dtmf", "kind": "digits", "at": 2378, "size": 16, "pad": 255, "digits": "0123456789ABCDEF-", "items": ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"], "stride": 16},
+  "bank_{n}_name": {"label": "Name of bank {n}", "group": "banks", "kind": "text", "at": 3840, "size": 6, "pad": 255, "charset": "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ .,:;*#_-/&()@!?^", "also": [{"at": 3838, "hex": "0000"}, {"at": 3846, "hex": "ffffffffffffffffffff"}], "count": 24, "stride": 18},
+  "password": {"label": "40 PASSWD: ask the password at power on", "group": "password", "kind": "bool", "at": 1260, "shift": 0, "width": 1},
+  "password_digits": {"label": "41 PSWDWT: password", "group": "password", "kind": "digits", "at": 1174, "size": 4, "pad": 255, "digits": "0123456789", "full": true}
+ },
+ "areas": [
+  {"at": 1275, "size": 2, "holds": "Functions of the P1 and P2 keys", "why": "the numbering of the functions is not documented"},
+  {"at": 1354, "size": 96, "holds": "Current member of each bank", "why": "it follows the bank members"},
+  {"at": 1610, "size": 768, "holds": "State of VFO A, B and C", "why": "mostly not documented; set the VFOs on the radio"},
+  {"at": 4298, "size": 384, "holds": "Home channels", "why": "set them on the radio"},
+  {"at": 5450, "size": 4800, "holds": "Members of the 24 banks", "why": "set them on the radio"},
+  {"at": 11150, "size": 200, "holds": "Flags of the skip search and PMS channels", "why": "set them on the radio"},
+  {"at": 40394, "size": 6400, "holds": "Skip search and PMS channels", "why": "set them on the radio"}
+ ]
 }
