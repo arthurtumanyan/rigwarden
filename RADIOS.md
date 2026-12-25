@@ -62,7 +62,7 @@ Some of the image is shown and never written:
 - **`not_editable`**: documented parts that no tool edits yet, with the reason.
 - **`undocumented_bytes`**: how many bytes nobody has documented. They stay as the radio had them. `radio-check` lists where they are.
 
-A stored value outside the documented ones is shown as `stored` with its bytes and kept until you set the field.
+A stored value outside the documented ones is shown as `stored` with its bytes and kept until you set the field. A channel with such a power shows it as `"stored 2"`; that points at another model than the definition is for, so find out which one it is before writing.
 
 What each image holds:
 

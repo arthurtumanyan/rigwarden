@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -130,6 +131,24 @@ def test_ft70_refuses_to_clear_bank_members_and_the_priority_channel():
         FT70.apply(image, 1, None)
     with pytest.raises(ChannelError, match="priority"):
         FT70.apply(image, 2, None)
+
+
+def test_an_unknown_power_is_shown_and_kept():
+    image = blank(UV5R)
+    UV5R.apply(image, 9, Channel(9, 145_500_000, "A", power="Low"))
+    at = UV5R.tables["record"].offset + 9 * 16 + 14
+    image[at] = image[at] & ~3 | 2                 # Low on a radio with three levels
+    ch = UV5R.decode(image, 9)
+    assert ch.power == "stored 2"
+    UV5R.apply(image, 9, replace(ch, name="B", freq_hz=145_600_000))
+    assert UV5R.decode(image, 9) == replace(ch, name="B", freq_hz=145_600_000) and image[at] & 3 == 2
+    with pytest.raises(ChannelError, match="power must be one of High, Low"):
+        UV5R.apply(image, 10, replace(ch, number=10))
+    assert roundtrip(UV5R, bytes(image))["problems"] == [
+        "channel 9: power stored 2 is not a level the definition knows"]
+    assert ",stored" not in to_chirp_csv([ch], UV5R.power_watts())
+    UV5R.apply(image, 9, replace(ch, power="Low"))
+    assert image[at] & 3 == 1
 
 
 def test_editing_keeps_bits_the_definition_does_not_describe():

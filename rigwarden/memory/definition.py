@@ -29,7 +29,7 @@ value changes, so bits the definition does not describe keep the radio's values.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .channel import CTCSS_TONES, DCS_CODES, Channel, ChannelError, Tone, parse_tone
@@ -309,7 +309,8 @@ class RadioDefinition:
         if channel.duplex not in self.duplexes:
             reasons.append(f"duplex {channel.duplex!r} is not supported; use one of "
                            f"{', '.join(repr(d) for d in self.duplexes)}")
-        if self.power_levels and channel.power not in self.power_watts():
+        kept_power = old is not None and old.power == channel.power
+        if self.power_levels and channel.power not in self.power_watts() and not kept_power:
             reasons.append(f"power must be one of {', '.join(p.name for p in self.power_levels)}")
         name = channel.name.upper() if self.name_upper else channel.name
         if len(name) > self.name_length:
@@ -319,8 +320,9 @@ class RadioDefinition:
             reasons.append(f"name has characters the radio cannot show: {''.join(bad)!r}")
         if not reasons:
             image = bytearray(self.image_size)
+            asked = replace(channel, power=self.default_power()) if kept_power else channel
             try:
-                self._write_groups(image, self._index(channel.number), channel, None)
+                self._write_groups(image, self._index(channel.number), asked, None)
             except ChannelError as exc:
                 reasons.append(str(exc))
         return reasons
@@ -390,7 +392,9 @@ class RadioDefinition:
         if changed("name"):
             self._encode_name(image, index, ch.name)
         if self.power_levels and changed("power"):
-            level = next(p for p in self.power_levels if p.name == ch.power)
+            level = next((p for p in self.power_levels if p.name == ch.power), None)
+            if level is None:
+                raise ChannelError(f"power {ch.power} is not a level the definition knows")
             self.write_bits(image, _bits(self.spec["power"]["bits"]), index, level.value)
         if "skip" in self.spec and changed("skip"):
             self._encode_choice(image, "skip", index, "skip" if ch.skip else "scan")
@@ -422,7 +426,7 @@ class RadioDefinition:
         for level in self.power_levels:
             if level.value == value:
                 return level.name
-        return self.power_levels[0].name
+        return f"stored {value}"
 
     def _decode_name(self, image, index: int) -> str:
         spec = self.spec["name"]
