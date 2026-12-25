@@ -1,14 +1,20 @@
 """Lists in a radio definition, on made-up ones in unused blocks of a DM-1702 image."""
 import copy
 import json
+from types import SimpleNamespace
 
 import pytest
 
+from rigwarden.config import MemoryLink
+from rigwarden.licence import file_sha256, load_profile
 from rigwarden.memory.definition import BUILTIN_DIR, DefinitionError, parse_definition, roundtrip
+from rigwarden.memory.programmer import Programmer
+from rigwarden.memory.store import ImageStore
+from tests.conftest import US_PROFILE
 from tests.test_memory_dm1702 import codeplug
 
 RAW = json.loads((BUILTIN_DIR / "baofeng-dm1702.json").read_text(encoding="utf-8"))
-ZONES, CONTACTS, BANKS = 0x2C000, 0x2D000, 0x2E000
+ZONES, CONTACTS, BANKS, IDS = 0x2C000, 0x2D000, 0x2E000, 0x2F000
 LISTS = {
     "zones": {
         "label": "Zone", "first": 1, "max": 20,
@@ -61,6 +67,35 @@ LISTS = {
                            "free": 0},
                    "fixed": {"kind": "members", "label": "Fixed", "of": "groups", "at": 14, "size": 1, "max": 1,
                              "end": 0, "add": 1, "read_only": "set by the maker"}}},
+    "ids": {
+        "label": "ID", "max": 8, "tables": {"record": {"offset": IDS, "stride": 16}},
+        "used": {"flags": {"at": IDS + 0x100, "used": 0, "free": 255}},
+        "order": [{"form": "kept", "at": IDS + 0x110, "size": 1, "free": 255},
+                  {"form": "keys", "at": IDS + 0x120, "size": 4, "by": "id",
+                   "flag": {"field": "type", "value": "group"}}],
+        "fields": {
+            "id": {"kind": "number", "label": "ID", "at": 0, "size": 4, "stored": "bcd", "endian": "big", "min": 1,
+                   "max": 16777215, "needed": True},
+            "type": {"kind": "choice", "label": "Type", "at": 4, "values": ["private", "group"], "needed": True},
+            "channels": {"kind": "members", "label": "Channels", "of": "channels", "at": 6, "size": 1, "max": 4,
+                         "end": 255},
+            "selected": {"kind": "number", "label": "Selected, place in the channels", "at": 5, "min": 1, "max": 4,
+                         "add": 1, "within": "channels"},
+            "hidden": {"kind": "flag", "label": "Hidden", "at": IDS + 0x108},
+            "code": {"kind": "digits", "label": "Code", "at": 11, "size": 3, "pad": 0, "digits": "0123456789ABCDEF",
+                     "packed": True, "length_at": 10},
+        }},
+    "texts": {
+        "label": "Text", "max": 5, "tables": {"record": {"offset": IDS + 0x200, "stride": 8}},
+        "used": {"flags": {"at": IDS + 0x240, "used": 0, "free": 255}},
+        "order": [{"form": "chain", "at": IDS + 0x250, "stride": 4, "next": 1, "number": 2}],
+        "fields": {"text": {"kind": "text", "label": "Text", "at": 0, "size": 8, "pad": 0, "charset": "ABC",
+                            "needed": True}}},
+    "offsets": {
+        "label": "Offset", "max": 4, "tables": {"record": {"offset": IDS + 0x280, "stride": 4}},
+        "used": {"unless": {"table": "record", "hex": "00000000"}}, "transmits": {"freq": "offset", "mode": "FM"},
+        "fields": {"offset": {"kind": "number", "label": "Offset", "at": 0, "size": 4, "min": 1, "max": 600000000,
+                              "needed": True}}},
 }
 
 
@@ -85,6 +120,9 @@ def image():
     data[CONTACTS:CONTACTS + 0x100] = b"\xff" * 0x100
     data[CONTACTS + 0x400:CONTACTS + 0x402] = b"\xff\xff"
     data[BANKS:BANKS + 0x200] = b"\xff" * 0x200
+    data[IDS + 0x100:IDS + 0x200] = b"\xff" * 0x100
+    data[IDS + 0x108] = 0
+    data[IDS + 0x240:IDS + 0x270] = b"\xff" * 0x30
     data[BANKS + 0x310:BANKS + 0x31C] = data[BANKS + 0x320:BANKS + 0x32C] = b"\0\xf0" * 6
     return data
 
@@ -188,6 +226,85 @@ def test_plain_numbers_as_members(image):
     assert d.describe_lists()["groups"]["fields"]["ids"]["takes"] == {"numbers": [1, 999], "at_most": 4}
 
 
+def test_a_byte_per_entry_and_the_tables_a_radio_finds_entries_by(image):
+    d = definition()
+    image[IDS + 0x110:IDS + 0x112] = b"\5\2"                 # the radio's own order: entry 6, then 3
+    assert d.write_lists(image, {"ids": {str(n): {"id": number, "type": kind} for n, number, kind in (
+        (1, 20, "group"), (3, 1234567, "private"), (6, 20, "private"))}}) == []
+    assert image[IDS + 0x100:IDS + 0x108].hex() == "00ff00ffff00ffff"
+    assert image[IDS + 0x110:IDS + 0x115].hex() == "050200ffff"
+    keys = [(0x20 << 1, 5), (0x20 << 1 | 1, 0), (0x1234567 << 1, 2)]   # the digits as BCD, group calls odd
+    assert image[IDS + 0x120:IDS + 0x13C] == b"".join(
+        n.to_bytes(4, "little") for key in keys for n in key) + b"\xff" * 4
+    assert d.write_lists(image, {"ids": {"6": None}}) == []
+    assert image[IDS + 0x110:IDS + 0x113].hex() == "0200ff"
+    assert image[IDS + 0x120:IDS + 0x124] == (0x41).to_bytes(4, "little")
+
+
+def test_a_place_in_the_members_a_flag_and_a_packed_code(image):
+    d = definition()
+    entry = {"id": 7, "type": "group", "channels": [1, 2], "selected": 2, "hidden": True, "code": "1A0"}
+    assert d.write_lists(image, {"ids": {"2": entry}}) == []
+    assert image[IDS + 0x108] == 2 and image[IDS + 16 + 10:IDS + 16 + 14].hex() == "031a0000"
+    assert d.list_entries(image, "ids") == {2: entry}
+    assert d.write_lists(image, {"ids": {"2": {"selected": 3}}}) == ["ID 2: selected is 3, but channels holds 2"]
+    d.write_lists(image, {"ids": {"2": {"selected": 2}}})
+    assert d.write_lists(image, {"ids": {"2": {"channels": [1]}}}) == ["ID 2: selected is 2, but channels holds 1"]
+    assert d.write_lists(image, {"ids": {"2": {"channels": [1], "selected": 1, "code": "123456"}}}) == []
+    assert image[IDS + 16 + 10:IDS + 16 + 14].hex() == "06123456"
+    assert "longer than 6" in d.write_lists(image, {"ids": {"2": {"code": "1234567"}}})[0]
+    assert "true or false" in d.write_lists(image, {"ids": {"2": {"hidden": "yes"}}})[0]
+    image[IDS + 16 + 10] = 7
+    assert d.list_entries(image, "ids")[2]["stored"] == {"code": "123456"}
+    assert d.write_lists(image, {"ids": {"2": None}}) == [] and image[IDS + 0x108] == 0
+
+
+def test_chained_entries_have_no_gaps(image):
+    d = definition()
+    assert d.write_lists(image, {"texts": {"1": {"text": "A"}, "2": {"text": "B"}}}) == []
+    assert image[IDS + 0x250:IDS + 0x25C].hex() == "0001000000ff0100ffffffff"
+    assert "without gaps from 1 up" in d.write_lists(bytearray(image), {"texts": {"1": None}})[0]
+    assert "without gaps from 1 up" in d.write_lists(bytearray(image), {"texts": {"4": {"text": "C"}}})[0]
+    assert d.write_lists(image, {"texts": {"2": None}}) == []
+    assert image[IDS + 0x250:IDS + 0x254].hex() == "00ff0000"
+
+
+def test_entries_told_by_what_a_free_one_holds(image):
+    d = definition()
+    assert d.list_entries(image, "offsets") == {}
+    assert d.write_lists(image, {"offsets": {"3": {"offset": 600000}}}) == []
+    assert d.list_entries(image, "offsets") == {3: {"offset": 600000}}
+    assert d.write_lists(image, {"offsets": {"3": None}}) == [] and d.list_entries(image, "offsets") == {}
+
+
+def test_a_list_entry_that_transmits_gets_the_licence_check(image, tmp_path):
+    d = definition()
+    store = ImageStore(tmp_path)
+    store.record("backup", "ht", store.save(bytes(image), {"radio": d.id, "rig": "ht", "source": "radio"})["id"])
+    link = MemoryLink(d.id, "", False)
+    programmer = Programmer([SimpleNamespace(id="ht", memory=link)], {d.id: d}, store,
+                            load_profile(US_PROFILE, file_sha256(US_PROFILE)), 5.0)
+
+    def problems(hz):
+        return programmer.plan("ht", [], [], "", {}, {"offsets": {"1": {"offset": hz}}})["problems"]
+
+    assert problems(146_520_000) == []
+    assert len(found := problems(155_000_000)) == 1 and found[0].startswith("Offset 1: transmit not allowed")
+
+
+def test_a_reference_that_only_some_modes_use(image):
+    raw = copy.deepcopy(RAW)
+    raw["lists"] = copy.deepcopy(LISTS)
+    zone = {"label": "Zone", "kind": "number", "at": 0, "min": 0, "max": 255, "refers_to": "zones"}
+    raw["channels"]["extra"] = {"zone": zone}
+    named = {where for where in parse_definition(raw).dangling(image) if where.startswith("channel")}
+    zone["refers_in"] = ["DMR"]
+    limited = parse_definition(raw).dangling(image)
+    modes = {f"channel {ch.number} ": ch.mode for ch in parse_definition(raw).channels(image)[0]}
+    assert limited == {where for where in named if any(where.startswith(c) and m == "DMR" for c, m in modes.items())}
+    assert set() < limited < named
+
+
 @pytest.mark.parametrize("change, reason", [
     ({"zones": {"1": {"channels": [1]}}}, "new and needs name"),
     ({"zones": {"1": {"name": "A", "colour": 1}}}, "has no field colour; its fields are name, channels"),
@@ -207,7 +324,7 @@ def test_refusals(image, change, reason):
 
 
 @pytest.mark.parametrize("path, value, reason", [
-    ("zones__used", {}, "used is a count, a bitmap or always"),
+    ("zones__used", {}, "used is a count, a bitmap, flags, unless or always"),
     ("zones__max", 5000, "past the end of the image"),
     ("zones__fields__channels__of", "rooms", "of names no list"),
     ("zones__fields__channels__max", 40, "past the table entry"),
@@ -215,6 +332,11 @@ def test_refusals(image, change, reason):
     ("zones__fields__channels__free", 0, "one of end, count_at and free"),
     ("zones__order", [{"at": 0, "size": 1, "by": "channels", "free": 0}], "order goes by a needed field"),
     ("zones__current", [{"field": "channels", "entry": 0, "member": 1}], "current needs a field"),
+    ("ids__order", [{"form": "keys", "at": 0, "size": 4, "by": "id"}], "order needs"),
+    ("ids__fields__selected__within", "code", "within names no members field"),
+    ("ids__fields__hidden__at", 1 << 30, "a flag has a label and at"),
+    ("offsets__transmits", {"freq": "hz", "mode": "FM"}, "transmits needs"),
+    ("offsets__blank", {"record": {"fill": 255}}, "unless needs a table whose blank fill"),
     ("contacts__fields__zone__refers_to", "rooms", "refers_to names no list"),
 ])
 def test_bad_declarations(path, value, reason):

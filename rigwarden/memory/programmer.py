@@ -6,7 +6,8 @@ A write goes through four gates, all on the station host:
 2. the plan has no problems: every channel it adds or changes fits the radio, and
    every one that can transmit does so inside the licence profile (or outside the
    radio's own transmit ranges, where the radio cannot key at all); a VFO whose
-   settings it changes is held to the same rule, and read-only settings stay as they are;
+   settings it changes and a list entry with a transmit frequency are held to the same
+   rule, and read-only settings stay as they are;
 3. the plan was made from the rig's latest backup;
 4. the operator confirms that one write, through the client, by typing the code
    shown with the changes.
@@ -245,7 +246,9 @@ class Programmer:
         definition.apply_checksums(work)
         diff = _diff(definition, base, bytes(work))
         settings_diff = _settings_diff(definition, base, bytes(work))
+        lists_diff = _lists_diff(definition, base, bytes(work))
         problems += self._vfo_problems(definition, work, {item["name"] for item in settings_diff})
+        problems += self._list_problems(definition, work, lists_diff)
         warnings = []
         for item in diff:
             if item["after"] is None:
@@ -266,8 +269,7 @@ class Programmer:
         self._expire()
         plan = Plan(id=secrets.token_hex(4), rig=rig_id, radio=definition.id, base=base_id, image=meta["id"],
                     code=secrets.token_hex(2).upper(), changes=diff, settings=settings_diff,
-                    lists=_lists_diff(definition, base, bytes(work)),
-                    problems=problems, warnings=warnings, created=time.time())
+                    lists=lists_diff, problems=problems, warnings=warnings, created=time.time())
         self.plans[plan.id] = plan
         return plan.summary()
 
@@ -283,6 +285,21 @@ class Programmer:
                 ok, reason = False, str(exc)
             if not ok:
                 problems.append(f"{vfo['name']}: transmit not allowed: {reason}")
+        return problems
+
+    def _list_problems(self, definition: RadioDefinition, work: bytearray, changed: list[dict]) -> list[str]:
+        """The licence check of every changed list entry the radio may transmit on."""
+        problems = []
+        for item in changed:
+            entries = definition.lists[item["list"]]
+            entry = definition.list_entries(work, item["list"]).get(item["number"], {}) if entries.transmits else {}
+            hz = entry.get(entries.transmits.get("freq"))
+            if not isinstance(hz, int):
+                continue
+            ok, reason = tx_verdict(Channel(definition.first, hz, mode=entries.transmits["mode"]), definition,
+                                    self.profile, self.max_power)
+            if not ok:
+                problems.append(f"{item['label']} {item['number']}: transmit not allowed: {reason}")
         return problems
 
     @staticmethod

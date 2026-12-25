@@ -724,7 +724,8 @@ class RadioDefinition:
         for ch in self.channels(image)[0]:
             found |= {(f"channel {ch.number}", self.extras[name].spec["refers_to"], value)
                       for name, value in ch.extra.items()
-                      if "refers_to" in self.extras[name].spec and not isinstance(value, str)}
+                      if "refers_to" in self.extras[name].spec and not isinstance(value, str)
+                      and ch.mode in self.extras[name].spec.get("refers_in", self.modes)}
         for name, held in self.setting_values(image).items():
             target = self.settings[name].spec.get("refers_to")
             if target and held["value"] is not None and not isinstance(held["value"], str):
