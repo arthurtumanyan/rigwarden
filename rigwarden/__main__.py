@@ -14,7 +14,7 @@ from .cty import CtyError
 from .licence import ProfileError, file_sha256
 from .memory.definition import BUILTIN_DIR as RADIO_DIR
 from .memory.definition import DefinitionError, load_definitions, parse_definition, roundtrip
-from .memory.protocols import ProtocolError, open_serial, protocol_for
+from .memory.protocols import ProtocolError, open_radio, protocol_for
 from .memory.store import chirp_file, strip_chirp_metadata
 from .n1mm import N1mmListener
 from .server import Station, build_server
@@ -39,7 +39,7 @@ def main(argv: list[str] | None = None) -> int:
     check.add_argument("image", type=Path, nargs="?", help="a backup or CHIRP .img of the radio")
     read = sub.add_parser("radio-read", help="read a radio's memory into a CHIRP .img file (reads only)")
     read.add_argument("radio", help="a built-in definition id, or the path of a definition file")
-    read.add_argument("port", help="the programming cable's serial port, e.g. /dev/ttyACM0 or COM3")
+    read.add_argument("port", help="the programming cable's port, e.g. /dev/ttyACM0, /dev/usb/lp0, usb:0483:5780 or COM3")
     read.add_argument("output", type=Path)
     args = parser.parse_args(argv)
 
@@ -146,7 +146,7 @@ def print_channels(definition, image: bytes) -> None:
 READ_ATTEMPTS = 2  # a read that fails its checksum is taken once more before giving up
 
 
-def radio_read(radio: str, port_name: str, output: Path, open_port=open_serial) -> int:
+def radio_read(radio: str, port_name: str, output: Path, open_port=open_radio) -> int:
     try:
         if radio.endswith(".json"):
             path = Path(radio)

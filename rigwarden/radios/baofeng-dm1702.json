@@ -1,0 +1,217 @@
+{
+ "format": "rigwarden-radio/1",
+ "id": "baofeng-dm1702",
+ "vendor": "Baofeng",
+ "model": "DM-1702",
+ "notes": [
+  "Existing FM channels can be edited in full, existing DMR channels renamed and retuned. Channels are not added or cleared yet; do that on the radio or with Baofeng's software.",
+  "Channels 1-372 only: the sources disagree on where the radio keeps the names after 372, and on the place of channel 85, which is reported but never changed.",
+  "The layout comes from the projects under sources and no radio has been checked against it here yet: compare a backup with the radio's display before the first write.",
+  "Writes need V02 or L02 firmware. Writing to radios with L05 firmware is reported to damage them, so it is refused; reading is not.",
+  "An image has the block order of the .data files of Baofeng's software (radio-check reads those too), but it lacks their first two blocks, so do not load it there.",
+  "On Linux the radio shows up as a USB printer, /dev/usb/lp0; where the printer driver is kept off it, use usb:0483:5780 as the port. Your user needs access to the device.",
+  "CHIRP has no driver for this radio, so exported .img files are for rigwarden only; CSV export works."
+ ],
+ "sources": [
+  "github.com/OK2MOP/MD1702-tools (USB protocol, block IDs, .data file order, firmware warnings)",
+  "github.com/hmatuschek/qdmr, branch dm1702, doc/reveng/baofeng/dm1702 (channel record, names, protocol of the DM1702S)",
+  "github.com/rpwalsh/dm-1702b-configurator (channel record, place of the channels after 84)",
+  "github.com/RadioFoundry/RadioFoundry pull request 1367 (USB session, block IDs, bands and power, tested on V02.02.023)",
+  "All read for the protocol and memory map; no code copied"
+ ],
+ "chirp": {},
+ "protocol": {
+  "name": "baofeng-dm1702",
+  "blocks": [null, null, 2, 22, 36, 4, 69, 11, 17, 1, 10, 19, 18, 3, 6, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 37, 38, 39, 40, 41, 42, 43, 44, null, 63, 64, 65, 66, 67, 68, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86],
+  "writable": [22, 23, 24, 25, 26, 36],
+  "write_firmware": ["V02", "L02"]
+ },
+ "image": {
+  "size": 245760,
+  "magic": [
+   {
+    "at": 16383,
+    "hex": "16"
+   }
+  ]
+ },
+ "rx_ranges_hz": [
+  [
+   136000000,
+   174000000
+  ],
+  [
+   400000000,
+   470000000
+  ]
+ ],
+ "tx_ranges_hz": [
+  [
+   136000000,
+   174000000
+  ],
+  [
+   400000000,
+   470000000
+  ]
+ ],
+ "channels": {
+  "first": 1,
+  "count": 372,
+  "tables": {
+   "header": {
+    "offset": 12288,
+    "stride": 0
+   },
+   "record": {
+    "offset": 12304,
+    "stride": 48,
+    "runs": [
+     {
+      "from": 84,
+      "offset": 61440
+     },
+     {
+      "from": 169,
+      "offset": 65536
+     },
+     {
+      "from": 254,
+      "offset": 69632
+     },
+     {
+      "from": 339,
+      "offset": 73728
+     }
+    ]
+   },
+   "name": {
+    "offset": 16384,
+    "stride": 11
+   }
+  },
+  "empty_when": [
+   {
+    "num": {
+     "table": "header",
+     "at": 0,
+     "size": 2
+    },
+    "at_most_index": true
+   },
+   {
+    "raw": {
+     "at": 0,
+     "size": 4
+    },
+    "in": [
+     "ffffffff",
+     "00000000"
+    ]
+   }
+  ],
+  "edit_only": "channels of this radio can be changed but not added or cleared yet; do that on the radio or with Baofeng's software",
+  "locked": {
+   "85": "the place of channel 85 in the radio's memory is not certain, so it is left alone"
+  },
+  "freq": {
+   "at": 0,
+   "size": 4,
+   "type": "bcd",
+   "endian": "little",
+   "unit_hz": 10
+  },
+  "tx": {
+   "scheme": "absolute",
+   "split_above_hz": 70000000,
+   "freq": {
+    "at": 4,
+    "size": 4,
+    "type": "bcd",
+    "endian": "little",
+    "unit_hz": 10
+   },
+   "inhibit": {
+    "byte": 8,
+    "shift": 5
+   }
+  },
+  "mode": {
+   "fields": {
+    "digital": {
+     "byte": 8,
+     "shift": 6
+    },
+    "wide": {
+     "byte": 8,
+     "shift": 0
+    }
+   },
+   "values": {
+    "FM": [
+     {
+      "digital": 0,
+      "wide": 1
+     }
+    ],
+    "NFM": [
+     {
+      "digital": 0,
+      "wide": 0
+     }
+    ],
+    "DMR": [
+     {
+      "digital": 1
+     }
+    ]
+   },
+   "read_only": [
+    "DMR"
+   ]
+  },
+  "tones": {
+   "scheme": "bcd16",
+   "dcs": "standard",
+   "none": [
+    65535,
+    0
+   ],
+   "rx": {
+    "at": 19,
+    "size": 2,
+    "endian": "little"
+   },
+   "tx": {
+    "at": 21,
+    "size": 2,
+    "endian": "little"
+   }
+  },
+  "name": {
+   "table": "name",
+   "at": 0,
+   "length": 10,
+   "pad": 0,
+   "charset": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+  },
+  "power": {
+   "bits": {
+    "byte": 8,
+    "shift": 1
+   },
+   "levels": [
+    {
+     "name": "Low",
+     "watts": 1.0,
+     "value": 0
+    },
+    {
+     "name": "High",
+     "watts": 5.0,
+     "value": 1
+    }
+   ]
+  }
+ }
+}
