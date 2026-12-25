@@ -411,6 +411,7 @@ def test_definition_settings_errors():
 def test_settings_like_shares_adds_and_leaves_out():
     raw = json.loads((BUILTIN_DIR / "baofeng-uv-82.json").read_text())
     raw["settings"]["squelch"] = None
+    del raw["tried_on_radio"]   # it names squelch
     mine = parse_definition(raw)
     assert "squelch" not in mine.settings and "roger_receive" in mine.settings
     assert "roger_receive" not in UV5R.settings

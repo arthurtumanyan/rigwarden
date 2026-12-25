@@ -150,8 +150,13 @@ def test_an_unknown_power_is_shown_and_kept():
 def test_tried_on_radio_names_what_the_definition_has():
     raw = json.loads(FT70.path.read_text(encoding="utf-8"))
     assert FT70.summary()["not_tried_on_radio"] == ["special_channels", "settings", "banks"]
-    for tried in ({"zones": "2026-12-25: one added"}, {"banks": ""}):
-        with pytest.raises(DefinitionError, match="says for channels, special_channels, settings, banks what"):
+    for tried, reason in (
+            ({"zones": {"fields": ["name"], "result": "added"}}, "has no zones, only channels, special_channels, set"),
+            ({"banks": {"fields": ["name"], "result": ""}}, "banks needs the fields"),
+            ({"banks": {"fields": [], "result": "read"}}, "banks needs the fields"),
+            ({"settings": {"fields": ["volume", "loudness"], "result": "set"}}, "settings has no field loudness"),
+            ({"channels": {"fields": ["frequency"], "result": "set"}}, "channels has no field frequency")):
+        with pytest.raises(DefinitionError, match=reason):
             parse_definition({**raw, "tried_on_radio": tried})
 
 
