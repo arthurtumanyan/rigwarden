@@ -147,6 +147,14 @@ def test_an_unknown_power_is_shown_and_kept():
     assert image[at] & 3 == 1
 
 
+def test_tried_on_radio_names_what_the_definition_has():
+    raw = json.loads(FT70.path.read_text(encoding="utf-8"))
+    assert FT70.summary()["not_tried_on_radio"] == ["special_channels", "settings", "banks"]
+    for tried in ({"zones": "2026-12-25: one added"}, {"banks": ""}):
+        with pytest.raises(DefinitionError, match="says for channels, special_channels, settings, banks what"):
+            parse_definition({**raw, "tried_on_radio": tried})
+
+
 def test_editing_keeps_bits_the_definition_does_not_describe():
     image = blank(UV5R)
     UV5R.apply(image, 9, Channel(9, 145_500_000, "A", power="High"))

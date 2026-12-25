@@ -30,6 +30,7 @@ from .protocols import ProtocolError, open_radio, protocol_for
 from .store import ImageStore, StoreError
 
 PLAN_TTL_S = 3600
+WARNINGS_SHOWN = 10  # in the text the operator confirms; the plan has them all
 
 
 class ProgrammingError(ValueError):
@@ -263,10 +264,12 @@ class Programmer:
                 warnings.append(f"channel {ch.number} (unchanged) transmits outside the licence: {reason}")
         meta = self.store.save(bytes(work), {"radio": definition.id, "rig": rig_id, "source": "plan",
                                              "parent": base_id})
+        lists_diff = _lists_diff(definition, base, bytes(work))
+        warnings = _untried(definition, diff, settings_diff, lists_diff) + warnings
         self._expire()
         plan = Plan(id=secrets.token_hex(4), rig=rig_id, radio=definition.id, base=base_id, image=meta["id"],
                     code=secrets.token_hex(2).upper(), changes=diff, settings=settings_diff,
-                    lists=_lists_diff(definition, base, bytes(work)),
+                    lists=lists_diff,
                     problems=problems, warnings=warnings, created=time.time())
         self.plans[plan.id] = plan
         return plan.summary()
@@ -342,6 +345,9 @@ class Programmer:
         lines += [f"  {item['label']} {item['number']}: {item['change']}"
                   + "".join(f"; {name}: {was!r} -> {now!r}" for name, (was, now) in item["fields"].items())
                   for item in plan.lists]
+        lines += [f"WARNING: {text}" for text in plan.warnings[:WARNINGS_SHOWN]]
+        if len(plan.warnings) > WARNINGS_SHOWN:
+            lines.append(f"  and {len(plan.warnings) - WARNINGS_SHOWN} more warnings in the plan")
         protocol = protocol_for(definition.protocol, definition.image_size)
         if not protocol.random_access:
             lines.append("Put the radio in clone mode and set it to receive before you confirm.")
@@ -454,6 +460,18 @@ def _lists_diff(definition: RadioDefinition, a: bytes, b: bytes) -> list[dict]:
             out.append({"list": name, "label": item.label, "number": number, "fields": fields,
                         "change": "added" if old is None else "removed" if new is None else "changed"})
     return out
+
+
+def _untried(definition: RadioDefinition, changes: list[dict], settings: list[dict], lists: list[dict]) -> list[str]:
+    """A warning when the plan changes something rigwarden has never written to a real radio of this kind."""
+    touched = {"special_channels" if isinstance(item["number"], str) else "channels" for item in changes}
+    touched |= {"settings"} if settings else set()
+    touched |= {item["list"] for item in lists}
+    names = [kind.replace("_", " ") for kind in definition.kinds if kind in touched and kind not in definition.tried]
+    if not names:
+        return []
+    return [f"writing {', '.join(names)} was never tried on a real {definition.model}, only on a simulated one; "
+            "check the radio after the write and keep its backup"]
 
 
 def _slot_bytes(definition: RadioDefinition, image: bytes, number: int | str) -> bytes:

@@ -85,7 +85,18 @@ What each image holds:
 
 On a UV-5R with firmware before BFB291, voice prompts, tuning steps, squelch thresholds and band limits are stored differently and are left out.
 
-What has been tried on a radio so far: channel writes on the UV-82 and the FT-70D. On the UV-82 two settings, the squelch level and the first power-on line, were also written, read back exactly and restored to the first backup byte for byte; whether the radio then behaved accordingly was not checked. The FT-70D settings were also read from a real radio's image, where the values, the spare copies and their sums agree. Settings writes on every other radio, and everything on the UV-5R, UV-K5 and D878UVII, have only been tried on a simulated radio. So have the banks, the special channels and the VFO tones; the home channels were also read from a real FT-70D's image and hold the frequencies one expects there, in ascending order.
+## What was tried on a real radio
+
+| Radio | Written to a real radio | Only tried on a simulated radio |
+| --- | --- | --- |
+| UV-82 | channel 127 added and cleared; squelch and the first power-on line changed and restored; every read-back matched byte for byte. Whether the radio then behaved accordingly was not checked | the other settings, among them VFO tones |
+| FT-70D | channel 900 added and cleared; the memory read back matched byte for byte | settings, banks, skip search, PMS and home channels. They read sensibly from a real radio's memory |
+| UV-5R | nothing | everything |
+| UV-K5 | nothing | everything |
+| DM-1702 | firmware V02.02.022: channel 14 renamed and restored; the memory read back matched byte for byte | frequencies, tones and every other field of a channel |
+| D878UVII | nothing: on 2026-12-25 the radio confirmed a write and did not store it | everything |
+
+`tried_on_radio` in each definition holds this record, and `memory_radios` shows it with `not_tried_on_radio`. A plan that changes something from the second list carries a warning, and the operator sees it above the code that confirms the write. It is not refused: take a fresh backup, write one small change first, and check the radio before going on.
 
 ## What stops a write
 
@@ -134,6 +145,7 @@ A radio with a new clone protocol needs a class in `rigwarden/memory/protocols.p
 A definition is JSON with `"format": "rigwarden-radio/1"`. Offsets are bytes in the image; numbers in Hz.
 
 - `id`, `vendor`, `model`, `notes`, `sources`
+- `tried_on_radio`: what was written to a real radio of this kind and read back, as text with the date, for any of `channels`, `special_channels`, `settings` and the names of `lists`. Leave out what was not; a plan that changes it then carries a warning
 - `chirp`: vendor, model and class name written into exported .img files, and `firmware_key` if CHIRP wants the firmware in its metadata
 - `protocol`: `name` plus the protocol's settings (baud, identification bytes, write ranges, block sizes)
 - `image`: `size`, optional `magic` (`at`, `hex`) the image must carry, optional `checksums` (`start`, `stop`, `at`: sum of bytes start to stop, low 8 bits, stored at `at`)

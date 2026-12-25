@@ -3,6 +3,9 @@
  "id": "baofeng-dm1702",
  "vendor": "Baofeng",
  "model": "DM-1702",
+ "tried_on_radio": {
+  "channels": "2026-12-25, firmware V02.02.022: channel 14 renamed and restored; the memory read back matched byte for byte"
+ },
  "notes": [
   "Existing FM channels can be edited in full, existing DMR channels renamed and retuned. Channels are not added or cleared yet; do that on the radio or with Baofeng's software.",
   "Channels 1-372 only: the sources disagree on where the radio keeps the names after 372, and on the place of channel 85, which is reported but never changed.",

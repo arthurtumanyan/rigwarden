@@ -145,6 +145,7 @@ class RadioDefinition:
     lists: dict[str, RecordList] = field(repr=False)
     block_checksums: tuple[tuple[int, int, int], ...] = ()
     path: Path | None = None
+    tried: dict[str, str] = field(default_factory=dict, repr=False)     # what was written on a real radio
     sets: tuple[RadioDefinition, ...] = field(default=(), repr=False)   # one definition per special set
     special: SpecialSet | None = None                                   # in those: the set it describes
 
@@ -156,6 +157,12 @@ class RadioDefinition:
     def every_number(self) -> list[int | str]:
         """The memory numbers, then the names of the special channels."""
         return [*self.numbers, *(name for part in self.sets for name in part.numbers)]
+
+    @property
+    def kinds(self) -> list[str]:
+        """What a plan can change: channels, special channels, settings and each list by name."""
+        return ["channels", *(["special_channels"] if self.sets else []), *(["settings"] if self.settings else []),
+                *self.lists]
 
     def part(self, number: int | str) -> RadioDefinition:
         """The definition that describes a channel: this one, or the one of its special set."""
@@ -203,6 +210,8 @@ class RadioDefinition:
                                  for s in self.sets],
             "settings": len(self.settings),
             "lists": list(self.lists),
+            "tried_on_radio": self.tried,
+            "not_tried_on_radio": [kind for kind in self.kinds if kind not in self.tried],
             "notes": list(self.notes), "sources": list(self.sources),
         }
 
@@ -1199,7 +1208,11 @@ def parse_definition(raw: dict, path: Path | None = None) -> RadioDefinition:
     for item in settings.values():
         if not known.issuperset(item.spec.get("sets", ())):
             raise DefinitionError(f"{where}: {item.name}: sets names no special channels")
-    return replace(definition, sets=sets)
+    definition = replace(definition, sets=sets, tried=raw.get("tried_on_radio", {}))
+    if not set(definition.tried) <= set(definition.kinds) or not all(definition.tried.values()):
+        raise DefinitionError(f"{where}: tried_on_radio says for {', '.join(definition.kinds)} what was written on "
+                              "a real radio; leave out what was not")
+    return definition
 
 
 def _parse_special(main: RadioDefinition, raw: dict, where: str) -> RadioDefinition:

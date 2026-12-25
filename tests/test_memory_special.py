@@ -337,10 +337,15 @@ def test_ft70_banks_and_special_channels_reach_the_radio(tmp_path):
     assert plan["problems"] == []
     assert [(c["number"], c["change"]) for c in plan["changes"]] == [
         (5, "cleared"), (7, "added"), ("L1", "added"), ("U1", "added"), ("Home10", "changed")]
+    warning = ("writing special channels, settings, banks was never tried on a real FT-70D, only on a simulated one; "
+               "check the radio after the write and keep its backup")
+    assert plan["warnings"] == [warning]
+    tried = ok(server, "memory_plan", {"rig_id": "ht", "changes": [{"number": 6, "name": "SIX"}]})
+    assert tried["warnings"] == []
     receiver = ports["/dev/ht"] = FakeFt70(bytes(image), sending=False)
     error, result, asked = run(server, "memory_write", {"plan_id": plan["id"]}, type_code)
     assert not error, result
-    assert "Home10: changed 433.5000 MHz" in asked[0] and "Bank 1: changed" in asked[0]
+    assert f"WARNING: {warning}\n" in asked[0] and "Home10: changed 433.5000 MHz" in asked[0] and "Bank 1: changed" in asked[0]
     assert "name: 'BANK 1' -> 'LOCAL'; members: [5] -> [6, 7]" in asked[0]
     held = receiver.received
     assert FT70.checksums_ok(held) and FT70.list_entries(held, "banks")[1] == {"name": "LOCAL", "members": [6, 7]}

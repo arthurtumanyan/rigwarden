@@ -3,6 +3,10 @@
  "id": "baofeng-uv-82",
  "vendor": "Baofeng",
  "model": "UV-82",
+ "tried_on_radio": {
+  "channels": "2026-12-25: channel 127 added and cleared; the memory read back matched byte for byte",
+  "settings": "2026-12-25: squelch and power_on_line_1 changed and restored; the memory read back matched byte for byte, the effect on the radio was not checked"
+ },
  "notes": [
   "Settings are read and written (memory_settings). Turn the radio off and on after a write, so that it reads them again. Squelch thresholds and band limits are read only.",
   "Same memory map as the UV-5R; the identification, the name characters (lower case too) and the top of the UHF range differ.",
