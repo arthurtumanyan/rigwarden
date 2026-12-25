@@ -338,6 +338,7 @@ def test_refusals(image, change, reason):
     ("offsets__transmits", {"freq": "hz", "mode": "FM"}, "transmits needs"),
     ("offsets__blank", {"record": {"fill": 255}}, "unless needs a table whose blank fill"),
     ("contacts__fields__zone__refers_to", "rooms", "refers_to names no list"),
+    ("zones__fields__number", {"label": "No.", "kind": "number", "at": 0, "min": 0, "max": 9}, "cannot name a field"),
 ])
 def test_bad_declarations(path, value, reason):
     with pytest.raises(DefinitionError, match=reason):

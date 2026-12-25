@@ -470,6 +470,8 @@ def parse_lists(raw: dict, make_tables, first_channel: int, image_size: int, whe
         table = next(iter(tables))
         fields = {}
         for key, item in spec["fields"].items():
+            if key in ("number", "stored"):
+                raise SettingError(f"{here}: {key} cannot name a field, memory_lists uses it for the entry itself")
             if item.get("kind") == "flag":
                 if set(item) - {"kind", "label", "at", "note"} or not {"label", "at"} <= set(item) or not (
                         0 <= item["at"] <= image_size - (int(spec["max"]) + 7) // 8):

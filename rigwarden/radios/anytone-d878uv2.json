@@ -542,7 +542,7 @@
    "used": {"always": true},
    "fields": {
     "kind": {"label": "Signalling", "kind": "choice", "at": 0, "values": ["none", "DTMF", "2-tone", "5-tone"]},
-    "number": {"label": "Number of the contact or code", "kind": "number", "at": 1, "min": 1, "max": 128, "add": 1, "special": {"none": 255}}
+    "calls": {"label": "Number of the contact or code", "kind": "number", "at": 1, "min": 1, "max": 128, "add": 1, "special": {"none": 255}}
    }
   },
   "broadcast_channels": {
