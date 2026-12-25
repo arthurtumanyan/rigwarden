@@ -65,14 +65,19 @@ class FakeK5(FakePort):
 
 
 class FakeUv5r(FakePort):
-    """A UV-5R answering to one identification magic."""
+    """A UV-5R answering to one identification magic.
 
-    def __init__(self, memory: bytes, magic: bytes, ident: bytes):
+    Timing as logged on a UV-82: the ack that ends a block read is answered only when the
+    next command arrives, and a write gets one ack of its own. A write at an address in
+    ``refuse`` gets no answer."""
+
+    def __init__(self, memory: bytes, magic: bytes, ident: bytes, refuse=()):
         super().__init__()
         assert len(memory) == 0x2000
         self.memory = bytearray(memory)
         self.magic = magic
         self.ident_reply = ident
+        self.refuse = refuse
         self.state = "magic"
         self.buffer = bytearray()
         self.after_block = False
@@ -129,10 +134,13 @@ class FakeUv5r(FakePort):
             addr, size = struct.unpack(">HB", bytes(buf[1:4]))
             if len(buf) < 4 + size:
                 return False
-            self.memory[addr:addr + size] = buf[4:4 + size]
+            data = buf[4:4 + size]
             del buf[:4 + size]
-            self.writes.append(addr)
             self.after_block = False
+            if addr in self.refuse:
+                return True
+            self.memory[addr:addr + size] = data
+            self.writes.append(addr)
             self.output += b"\x06"
             return True
         return False

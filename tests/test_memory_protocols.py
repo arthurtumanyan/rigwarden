@@ -129,6 +129,22 @@ def test_uv5r_refuses_another_radio_or_a_changed_one():
     assert radio.writes == []
 
 
+@pytest.mark.parametrize("definition, magic, version", [
+    (UV5R, MAGIC_291, b"HN5RV01BFB297"), (UV82, MAGIC_UV82, b"N822413")])
+@pytest.mark.parametrize("refused", [0x0010, 0x1010, 0x1020])
+def test_baofeng_reports_the_block_the_radio_refused(definition, magic, version, refused):
+    radio = FakeUv5r(bytes(uv5r_memory(version)), magic, IDENT, refuse={refused})
+    proto = protocol_for(definition.protocol, definition.image_size, NO_SLEEP)
+    got = proto.download(radio)
+    edited = bytearray(got.image)
+    for number in (1, 2):                       # blocks 0x0010, 0x0020, 0x1010, 0x1020, in that order
+        definition.apply(edited, number, Channel(number, 145_500_000, "NEW", power="Low"))
+    radio.power_cycle()
+    with pytest.raises(ProtocolError, match=f"refused the block at {refused:#06x}"):
+        proto.upload(radio, got.image, bytes(edited), got.info)
+    assert radio.writes == [addr for addr in (0x0010, 0x0020, 0x1010, 0x1020) if addr < refused]
+
+
 def test_uv82_download_and_write():
     radio = FakeUv5r(bytes(uv5r_memory(b"N822413")), MAGIC_UV82, IDENT)
     proto = protocol_for(UV82.protocol, UV82.image_size, NO_SLEEP)
