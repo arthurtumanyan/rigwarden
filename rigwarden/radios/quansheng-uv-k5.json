@@ -5,7 +5,7 @@
  "model": "UV-K5",
  "notes": [
   "Stock firmware only; the protocol refuses firmware it does not know.",
-  "Settings are read and written (memory_settings). Transmit band settings are read only; the 14 VFO slots after channel 200 and the calibration are never written.",
+  "Settings are read and written (memory_settings). Transmit band settings are read only, and the calibration is never written. The VFOs are special channels, F1A to F7B, one for A and B on each band.",
   "Programming cable on the K-type speaker-microphone jack; turn the radio on before plugging the cable in."
  ],
  "sources": [
@@ -352,7 +352,15 @@
    "step": {"label": "Tuning step (kHz)", "kind": "choice", "at": 14, "values": ["2.5", "5", "6.25", "10", "12.5", "25"]},
    "scrambler": {"label": "Voice scrambler", "kind": "number", "at": 15, "shift": 0, "width": 4, "min": 1, "max": 10, "special": {"off": 0}, "read_only": "it hides what is said, which amateur bands do not allow"},
    "scan_lists": {"label": "Scan lists", "kind": "choice", "table": "attr", "at": 0, "shift": 6, "width": 2, "values": {"none": 0, "1": 2, "2": 1, "1 and 2": 3}}
-  }
+  },
+  "special": [
+   {"id": "vfo", "label": "VFO A and B on each of the 7 bands", "names": ["F{n}A", "F{n}B"], "count": 7,
+    "tables": {"record": {"offset": 3200, "stride": 16}},
+    "without": ["name", "skip", "derived"],
+    "ranges_hz": [[50000000, 76000000], [108000000, 136999990], [137000000, 173999990], [174000000, 349999990], [350000000, 399999990], [400000000, 469999990], [470000000, 600000000]],
+    "empty_when": [{"raw": {"at": 0, "size": 4}, "in": ["00000000", "ffffffff"]}],
+    "create": [{"fill": 0, "table": "record", "size": 16}]}
+  ]
  },
  "settings": {
   "call_channel": {"label": "Channel of the call key", "group": "menu", "kind": "channel", "at": 3696},
@@ -416,7 +424,6 @@
   "disabled": {"label": "Radio disabled over the air", "group": "limits", "kind": "bool", "at": 3906, "read_only": "it is set and cleared with the radio's kill and revive codes"}
  },
  "areas": [
-  {"at": 3200, "size": 224, "holds": "The 14 VFOs (two per band)", "why": "set them on the radio"},
   {"at": 3736, "size": 8, "holds": "Power-on password", "why": "a wrong value locks the radio out"},
   {"at": 7680, "size": 512, "holds": "Calibration (transmit power, squelch, RSSI, battery, microphone)", "why": "factory calibration: only this radio's own backup restores it"}
  ]

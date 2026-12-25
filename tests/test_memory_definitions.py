@@ -132,14 +132,10 @@ def test_ft70_single_tone_rules():
     assert any("no squelch type" in r for r in reasons)
 
 
-def test_ft70_refuses_to_clear_bank_members_and_the_priority_channel():
+def test_ft70_refuses_to_clear_the_priority_channel():
     image = blank(FT70)
-    for n in (1, 2):
-        FT70.apply(image, n, Channel(n, 145_500_000, power="Low"))
-    image[5450:5452] = (0).to_bytes(2, "big")      # memory 1 in bank 1
-    image[1484:1486] = (1).to_bytes(2, "big")      # memory 2 is the priority channel
-    with pytest.raises(ChannelError, match="bank"):
-        FT70.apply(image, 1, None)
+    FT70.apply(image, 2, Channel(2, 145_500_000, power="Low"))
+    image[1484:1486] = (1).to_bytes(2, "big")
     with pytest.raises(ChannelError, match="priority"):
         FT70.apply(image, 2, None)
 
@@ -162,6 +158,14 @@ def test_an_unknown_power_is_shown_and_kept():
     assert image[at] & 3 == 1
 
 
+def test_tried_on_radio_names_what_the_definition_has():
+    raw = json.loads(FT70.path.read_text(encoding="utf-8"))
+    assert FT70.summary()["not_tried_on_radio"] == ["special_channels", "settings", "banks"]
+    for tried in ({"zones": "2026-12-25: one added"}, {"banks": ""}):
+        with pytest.raises(DefinitionError, match="says for channels, special_channels, settings, banks what"):
+            parse_definition({**raw, "tried_on_radio": tried})
+
+
 def test_editing_keeps_bits_the_definition_does_not_describe():
     image = blank(UV5R)
     UV5R.apply(image, 9, Channel(9, 145_500_000, "A", power="High"))
@@ -169,6 +173,17 @@ def test_editing_keeps_bits_the_definition_does_not_describe():
     image[start + 12] = 0x35          # PTT ID code and other bits set on the radio
     UV5R.apply(image, 9, Channel(9, 145_500_000, "B", power="High"))
     assert image[start + 12] == 0x35
+
+
+def test_a_simplex_channel_keeps_the_offset_the_radio_stored():
+    image = blank(FT70)
+    FT70.apply(image, 1, Channel(1, 145_500_000, power="Low"))
+    offset = FT70.tables["record"].offset + 24
+    image[offset:offset + 3] = b"\x00\x06\x00"      # 600 kHz, unused while the duplex is simplex
+    FT70.apply(image, 1, Channel(1, 145_550_000, power="Low"))
+    assert FT70.decode(image, 1).freq_hz == 145_550_000 and image[offset:offset + 3] == b"\x00\x06\x00"
+    FT70.apply(image, 1, Channel(1, 145_550_000, duplex="-", offset_hz=1_600_000, power="Low"))
+    assert image[offset:offset + 3] == b"\x00\x16\x00"
 
 
 def test_radio_limits_are_reported():

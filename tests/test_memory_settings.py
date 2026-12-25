@@ -10,7 +10,7 @@ from rigwarden.config import load_config
 from rigwarden.memory.channel import Channel, ChannelError
 from rigwarden.memory.definition import BUILTIN_DIR, DefinitionError, parse_definition, roundtrip
 from rigwarden.memory.programmer import tx_verdict
-from rigwarden.memory.protocols import BaofengUv5r, protocol_for
+from rigwarden.memory.protocols import protocol_for
 from rigwarden.server import Station, build_server
 from rigwarden.wsjtx import WsjtxListener
 from tests.radio_fakes import FakeFt70, FakeUv5r
@@ -43,6 +43,10 @@ def sample_values(item, definition):
         return [takes["values"][0], takes["values"][-1]]
     if item.kind == "channel":
         return [definition.first, definition.first + 1]
+    if item.kind == "members":
+        return [[definition.first], [definition.first, definition.first + 1]]
+    if item.kind == "tone":
+        return ["88.5", "D754R"]
     known = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
     letters = [c for c in known if c in takes["characters"]]
     return [letters[0] * item.size, letters[-1] * item.size]
@@ -128,9 +132,8 @@ def test_code_characters_follow_the_firmware():
 def test_ft70_texts_codes_and_cross_checks():
     image = blank(FT70)
     image[0x480:0x492] = bytes(range(1, 19))
-    written(FT70, {"power_on_message": "W1AW", "bank_24_name": "HF"}, image)
+    written(FT70, {"power_on_message": "W1AW"}, image)
     assert image[0x480:0x492] == b"\x00\x00W1AW\xff\xff" + b"\xff" * 10
-    assert image[0xEFE + 23 * 18:0xEFE + 24 * 18] == b"\x00\x00HF" + b"\xff" * 14
     problems = FT70.write_settings(image, {"callsign": "/W1AW", "password_digits": "123", "power_on_message": "w1"})
     text = " ".join(problems)
     assert "first character" in text and "needs 4 characters" in text and "cannot hold 'w'" in text
@@ -191,8 +194,8 @@ def test_every_setting_stays_inside_its_own_bytes(definition):
             continue
         for value in sample_values(item, definition):
             work = bytearray(image)
-            item.write(work, value, definition.numbers)
-            assert item.read(work, definition.numbers) == value, name
+            item.write(work, value, definition.references(item))
+            assert item.read(work, definition.references(item)) == value, name
             assert set(changed(image, work)) <= item.covers(), name
             work = bytearray(image)
             definition.write_settings(work, {name: value})
@@ -203,11 +206,11 @@ def test_every_setting_stays_inside_its_own_bytes(definition):
 def test_settings_do_not_overlap_and_can_be_written_by_the_protocol(definition):
     owners = {}
     protocol = protocol_for(definition.protocol, definition.image_size)
-    writable = set(range(definition.image_size))
-    if definition is K5:
-        writable = set(range(protocol.write_limit))
-    elif isinstance(protocol, BaofengUv5r):
-        writable = {protocol.to_image(a) for low, high in protocol.write_ranges for a in range(low, high)}
+    writable = {at for start, stop in protocol.write_areas() for at in range(start, stop)}
+    for part in (definition, *definition.sets):
+        for table in part.tables.values():
+            for index in range(part.count if table.stride else 0):
+                assert set(range(table.start(index), table.start(index) + table.stride)) <= writable
     for name, item in definition.settings.items():
         spec = item.spec
         mask = ((1 << spec.get("width", 8)) - 1) << spec.get("shift", 0)
@@ -293,7 +296,7 @@ def test_settings_are_listed_planned_confirmed_and_written(uv82):
     squelch = next(s for s in listed["settings"] if s["name"] == "squelch")
     assert squelch["value"] == 0 and squelch["takes"] == {"ranges": [[0, 9]]}
     assert {s["group"] for s in listed["settings"]} == {"menu"} and "limits" in listed["groups"]
-    assert listed["undocumented_bytes"] > 0 and any("VFO A tones" in a["holds"] for a in listed["not_editable"])
+    assert listed["undocumented_bytes"] > 0 and any("FM broadcast preset" in a["holds"] for a in listed["not_editable"])
     everything = ok(server, "memory_settings", {"image_id": backup["image"]})
     assert "licence check" in next(s for s in everything["settings"] if s["name"] == "limit_uhf_high")["read_only"]
 

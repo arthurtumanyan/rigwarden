@@ -8,21 +8,27 @@ Handhelds without CAT usually have a programming cable that reads and writes the
 | --- | --- |
 | memory_radios | Radio definitions, rigs with a programming cable, write switch and latest backup of each |
 | memory_backup | Read a radio's memory into a stored image |
+| memory_backups | Every backup of a radio, newest first |
 | memory_channels | Used channels of an image |
 | memory_settings | Settings of an image (menu settings, VFOs, DTMF codes, texts) with the values each takes |
-| memory_plan | Edits on the latest backup: channel changes, clears, CHIRP CSV rows and settings; nothing is sent |
+| memory_lists | Lists of an image beside its channels (zones, scan lists, contacts, messages), on radios whose definition has them |
+| memory_plan | Edits on the latest backup: channel changes, clears, CHIRP CSV rows, settings and list entries, or an earlier backup put back; nothing is sent |
 | memory_write | Write a plan after the operator confirms it |
 | memory_verify | Read the radio back after a write and compare it byte for byte with the written image |
-| memory_diff | Channel and setting differences between two images |
+| memory_diff | Channel, setting and list differences between two images |
 | memory_export | An image as a CHIRP .img file on the host, or as CHIRP CSV text |
 
 A normal session: `memory_backup`, `memory_channels`, `memory_plan`, `memory_write`, then `memory_verify` with the written image. Radios that do not confirm the data they receive (the FT-70D) report `verified: false` from `memory_write`; only `memory_verify` shows what they hold.
+
+To undo a write, or to put a radio back as it was, plan with `restore` and the image id of an earlier backup (`memory_backups`): `{"rig_id": "uv82", "restore": "c360b844e5c4"}`. Take a fresh `memory_backup` first, as for every plan. Everything rigwarden can write goes back, bytes nobody has documented included; calibration and band limits stay as the radio has them. A channel or VFO that transmits outside the licence profile does not stop a restore when the backup holds it like that: the plan warns about it instead. A backup read with another firmware version is refused.
 
 A UV-82 did not answer a read that began right after another one, so on the UV-5R, UV-82 and UV-10R rigwarden leaves 5 seconds between two transfers. `memory_verify` straight after `memory_write` takes that much longer.
 
 Without the server, `python -m rigwarden radio-read yaesu-ft70d /dev/serial/by-id/usb-26aa_001b_000000000000-if00 ft70d.img` reads a radio into a CHIRP .img file and lists its channels. It only reads. A read that fails its checksum is taken once more (press BAND again on the FT-70D) before the command gives up.
 
 On Linux the FT-70D in ADMS mode shows up as a USB serial port (USB id 26aa:001b, driver cdc_acm, a ttyACM device); out of ADMS mode it shows up as 26aa:0001 with no serial port. The user needs to be in the `dialout` group. Name the port by its `/dev/serial/by-id/` path rather than ttyACM0: other radios on the same computer (an AnyTone, for one) also get ttyACM numbers, and the numbers change with the order of plugging in.
+
+The DM-1702 (USB id 0483:5780) shows up on Linux as a USB printer, `/dev/usb/lp0`, not as a serial port; use that path as `port`. It usually belongs to the `lp` group, so your user needs to be in it, and pyserial is not needed. Software such as MD1702-tools installs a udev rule that keeps the printer driver off the radio; there is no lp device then, and `usb:0483:5780` as `port` reaches the radio through its raw USB device (`/dev/bus/usb/...`, which that rule opens to the `dialout` group). rigwarden never detaches the driver itself, so with an lp device present use that one. Programming the DM-1702 has not been tried on other systems.
 
 Plug the radio directly into the computer. Through a USB hub the FT-70D was seen to receive nothing or to drop off the bus when BAND was pressed; on a port of the computer itself the same radio and cable read and wrote correctly.
 
@@ -56,6 +62,13 @@ A UV-10R needs the same check. It is sold with two and with three power levels, 
 
 Fields that belong to one channel (busy lock, PTT-ID, DMR colour code and time slot, tuning step) are in the channel's `extra`: `{"number": 5, "extra": {"busy_lock": true}}`. `memory_radios` lists them per radio as `channel_extra`.
 
+Some radios keep channels outside the numbered ones. They have a name instead of a number, follow the numbered ones in `memory_channels`, and are planned the same way, licence check included: `{"number": "Home7", "freq_hz": 145500000}`. `memory_radios` lists them as `special_channels`:
+
+- **FT-70D**: `Skip901` to `Skip999` (frequencies the scan passes over), `L1`, `U1` to `L50`, `U50` (limits of the programmable memory scan) and `Home1` to `Home12` (one per band, never empty). The licence check covers the whole signal, so a scan limit right on a band edge is refused; put it inside the band.
+- **UV-K5**: `F1A`, `F1B` to `F7A`, `F7B`, the VFOs A and B on each band. Each stays inside its band.
+
+The banks of the FT-70D are the list `banks` (`memory_lists`): `{"lists": {"banks": {"1": {"name": "LOCAL", "members": [5, 12, 13]}}}}` in a plan names bank 1 and makes these its members, in no particular order. A memory in a bank can be cleared in the same plan that takes it out of the bank. The setting `priority_channel` takes a memory number, a scan limit such as `"L1"`, or null.
+
 Some of the image is shown and never written:
 
 - **Transmit limits** (`limits`): band limits and transmit unlocks. The licence check counts on them to know where a radio can transmit.
@@ -70,23 +83,36 @@ What each image holds:
 
 | Definition | Settings | In a channel's `extra` | Read only | Not edited yet |
 | --- | --- | --- | --- | --- |
-| baofeng-uv-5r, baofeng-uv-82, baofeng-uv-10r | menu, both VFOs, DTMF and PTT-ID codes, power-on text | busy lock, PTT-ID | band limits, squelch thresholds, firmware texts | VFO tones, FM preset, DTMF control codes |
-| quansheng-uv-k5 | menu, side keys, scan lists, DTMF codes and contacts, FM presets, power-on text | busy lock, reverse, PTT-ID, DTMF decoding, step, scan lists | transmit bands, scrambler | 14 VFOs, power-on password, calibration |
-| yaesu-ft70d | set mode, digital, scan, DTMF memories, bank names, priority channel, password | RF squelch, attenuator, bell, clock shift, name display, step | | bank members, home, skip search and PMS channels, VFO states, P1 and P2 keys |
+| baofeng-uv-5r, baofeng-uv-82, baofeng-uv-10r | menu, both VFOs, DTMF and PTT-ID codes, power-on text | busy lock, PTT-ID | band limits, squelch thresholds, firmware texts | FM preset, DTMF control codes |
+| quansheng-uv-k5 | menu, side keys, scan lists, DTMF codes and contacts, FM presets, power-on text; the 14 VFOs as special channels | busy lock, reverse, PTT-ID, DTMF decoding, step, scan lists | transmit bands, scrambler | power-on password, calibration |
+| yaesu-ft70d | set mode, digital, scan, DTMF memories, priority channel, password; the 24 banks as a list; home, skip search and PMS channels as special channels | AMS or fixed mode, RF squelch, attenuator, bell, clock shift, name display, step, scan type, PR frequency | | VFO states, P1 and P2 keys, the reverse tone, pager and similar squelch types of a channel |
 | anytone-d878uv2 | none: its settings are not in the image | DMR contact, colour code, time slot, ID, lists and flags | | zones, scan lists |
 
 On a UV-5R with firmware before BFB291, voice prompts, tuning steps, squelch thresholds and band limits are stored differently and are left out.
 
-What has been tried on a radio so far: channel writes on the UV-82, the UV-10R and the FT-70D. On the UV-82 two settings, the squelch level and the first power-on line, were also written, read back exactly and restored to the first backup byte for byte; whether the radio then behaved accordingly was not checked. On a UV-10R a receive-only channel at Mid power and the squelch level were written in one plan, read back exactly and restored byte for byte; that the radio itself shows the channel as Mid was not checked. The FT-70D settings were also read from a real radio's image, where the values, the spare copies and their sums agree. Settings writes on every other radio, and everything on the UV-5R, UV-K5 and D878UVII, have only been tried on a simulated radio.
+## What was tried on a real radio
+
+| Radio | Written to a real radio | Only tried on a simulated radio |
+| --- | --- | --- |
+| UV-82 | channel 127 added and cleared; squelch and the first power-on line changed and restored; every read-back matched byte for byte. Whether the radio then behaved accordingly was not checked | the other settings, among them VFO tones |
+| FT-70D | channel 900 added and cleared; the memory read back matched byte for byte | settings, banks, skip search, PMS and home channels. They read sensibly from a real radio's memory |
+| UV-5R | nothing | everything |
+| UV-K5 | nothing | everything |
+| DM-1702 | firmware V02.02.022: channel 14 renamed and restored; the memory read back matched byte for byte | frequencies, tones and every other field of a channel |
+| D878UVII | nothing: on 2026-12-25 the radio confirmed a write and did not store it | everything |
+
+`tried_on_radio` in each definition holds this record, and `memory_radios` shows it with `not_tried_on_radio`. A plan that changes something from the second list carries a warning, and the operator sees it above the code that confirms the write. It is not refused: take a fresh backup, write one small change first, and check the radio before going on.
 
 ## What stops a write
 
 1. `memory.write` is false for the rig.
-2. The plan has a problem: a value the radio cannot hold, a read-only setting, or a channel or changed VFO that transmits outside the licence profile. A channel with its frequencies swapped (reverse) or in talkaround must be allowed on its receive frequency as well. A channel set to duplex `off` cannot transmit, and a transmit frequency outside the radio's own transmit ranges is allowed because the radio refuses to key there.
+2. The plan has a problem: a value the radio cannot hold, a read-only setting, a list entry, channel or setting that would name an unused channel or entry, or a channel or changed VFO that transmits outside the licence profile. A channel with its frequencies swapped (reverse) or in talkaround must be allowed on its receive frequency as well. A channel set to duplex `off` cannot transmit, and a transmit frequency outside the radio's own transmit ranges is allowed because the radio refuses to key there.
 3. The plan was not made from the rig's latest backup.
 4. The operator does not type the code shown with the changes. The client asks through MCP elicitation; a client that cannot ask gets an error, and nothing is written. A wrong code or a decline discards the plan.
 
 The protocols add their own checks. Where single blocks can be read (UV-K5, UV-5R, UV-82, UV-10R, D878UVII), only changed blocks are written, each is read first and must still match the backup, and bytes outside the writable area (calibration, transmit limits) are never sent. The UV-K5 and the D878UVII are read back after writing. The UV-K5, the UV-82 and the UV-10R are written only when their firmware version is one the definition knows, or for the UV-82 and UV-10R one the operator vouched for in `memory.firmware`. The FT-70D takes a whole image, so its marker and checksums must be right.
+
+The DM-1702 is checked, written and read back in the same way as the D878UVII, but in whole 4 KB blocks, and only with V02 or L02 firmware: a write to a radio with L05 firmware is reported to have damaged it.
 
 ## Radios
 
@@ -96,6 +122,7 @@ The protocols add their own checks. Where single blocks can be read (UV-K5, UV-5
 | baofeng-uv-5r | Baofeng UV-5R | baofeng-uv5r | 0-127 | Plug in the cable, then turn the radio on |
 | baofeng-uv-82 | Baofeng UV-82, UV-82C | baofeng-uv5r | 0-127 | As the UV-5R; a UV-82HP can be read but not written |
 | baofeng-uv-10r | Baofeng UV-10R with HIGH, MID and LOW | baofeng-uv5r | 0-127 | As the UV-5R; written only with `memory.firmware` set after checking menu 2 |
+| baofeng-dm1702 | Baofeng DM-1702 | baofeng-dm1702 | 1-372 | Existing channels only: FM in full, DMR renamed and retuned; channel 85 is left alone; not checked on a radio yet |
 | yaesu-ft70d | Yaesu FT-70D | yaesu-clone | 1-900 | ADMS mode; the radio starts each transfer: BAND to send, MODE to receive |
 | anytone-d878uv2 | AnyTone AT-D878UVII | anytone | 1-4000 | FM channels in full; DMR channels edited, not created; zones and scan lists read, never written |
 
@@ -124,33 +151,47 @@ A radio with a new clone protocol needs a class in `rigwarden/memory/protocols.p
 A definition is JSON with `"format": "rigwarden-radio/1"`. Offsets are bytes in the image; numbers in Hz.
 
 - `id`, `vendor`, `model`, `notes`, `sources`
+- `tried_on_radio`: what was written to a real radio of this kind and read back, as text with the date, for any of `channels`, `special_channels`, `settings` and the names of `lists`. Leave out what was not; a plan that changes it then carries a warning
 - `chirp`: vendor, model and class name written into exported .img files, and `firmware_key` if CHIRP wants the firmware in its metadata
 - `protocol`: `name` plus the protocol's settings (baud, identification bytes, write ranges, block sizes)
 - `image`: `size`, optional `magic` (`at`, `hex`) the image must carry, optional `checksums` (`start`, `stop`, `at`: sum of bytes start to stop, low 8 bits, stored at `at`)
 - `rx_ranges_hz`, `tx_ranges_hz`: where the radio receives and where it can transmit at all
 - `channels`:
   - `first`, `count`: memory numbers as the radio shows them
-  - `tables`: `record` and any other table, each `offset` and `stride`; stride 0 is one value for all channels; `bit_stride` makes a bitmap, one bit (or more) per channel
+  - `tables`: `record` and any other table, each `offset` and `stride`; stride 0 is one value for all channels; `runs` continues a split table elsewhere (`from`: channel index, `offset`); `bit_stride` makes a bitmap, one bit (or more) per channel
   - codecs: `num` = `at`, `size`, `type` (`uint` or `bcd`), `endian`, `unit_hz`, optional `steps_hz` to restore a step the unit cuts (6250 for frequencies kept in kHz); `bits` = `byte`, `shift`, `width`; both take `table` (default `record`)
   - `freq`: a num
-  - `tx`: `absolute` (`freq` num for the transmit frequency, all-FF means no transmit, `split_above_hz`) or `offset` (`offset` num, `duplex` bits, `values` for "", "+", "-", "split", optional `off` value whose offset equals the frequency or `inhibit` bits for a receive-only flag, `zero_offset_is_simplex`)
+  - `tx`: `absolute` (`freq` num for the transmit frequency, all-FF means no transmit, `split_above_hz`) or `offset` (`offset` num, `duplex` bits, `values` for "", "+", "-", "split", optional `off` value whose offset equals the frequency, `zero_offset_is_simplex`); either takes `inhibit` bits for a receive-only flag
   - `mode`, `skip`: `fields` (named bits) and `values` (each value one combination or a list; the first is written, any is recognised). Modes: FM, NFM, AM, NAM, DN, DMR; `mode.read_only` lists modes that are decoded and kept but never written to a new channel. Skip values: `skip` and `scan`
-  - `tones`: `code16` (16-bit tx/rx nums: values in `none` mean no tone, CTCSS as tenths of Hz from `ctcss_min`, DCS as list index + 1 with `reversed_add` for reversed), `flag_index` (code and type bits per direction, `types` for none, ctcss, dcs, dcs_reversed), `type_index` (type bits, a CTCSS index with `ctcss_index_offset` and a DCS num holding the octal code as binary, plus `inverted_add`, per direction; optional `squelch` bits set to `tone` or `carrier`) or `single_tone` (one tone index, one DCS index, a `mode` bits field with a `modes` list of [tx, rx] kinds, and `polarity`); `dcs` picks `standard` or `standard+645`
+  - `tones`: `code16` (16-bit tx/rx nums: values in `none` mean no tone, CTCSS as tenths of Hz from `ctcss_min`, DCS as list index + 1 with `reversed_add` for reversed), `flag_index` (code and type bits per direction, `types` for none, ctcss, dcs, dcs_reversed), `type_index` (type bits, a CTCSS index with `ctcss_index_offset` and a DCS num holding the octal code as binary, plus `inverted_add`, per direction; optional `squelch` bits set to `tone` or `carrier`), `bcd16` (16-bit tx/rx nums whose hex digits are the tone: 0885 is 88.5 Hz, 8023 is DCS 023, C023 the same reversed; `none` as in `code16`) or `single_tone` (one tone index, one DCS index, a `mode` bits field with a `modes` list of [tx, rx] kinds, and `polarity`); `dcs` picks `standard` or `standard+645`
   - `name`: `table`, `at`, `length`, `pad`, optional `tail` and `tail_fill`, `charset`, `upper`, and `also` operations when the name changes
   - `power`: `bits` and `levels` (`name`, `watts`, `value`)
-  - `extra`: further fields of a channel, declared like `settings` with `at` counted in the entry of `table` (default `record`); `transmits_on_receive` marks a switch that makes the radio transmit on the receive frequency
+  - `extra`: further fields of a channel, declared like `settings` with `at` counted in the entry of `table` (default `record`); the kind `mode_variant` gives `values` as combinations of the `mode` fields, by variant and mode, for a mode that comes in several forms; `transmits_on_receive` marks a switch that makes the radio transmit on the receive frequency
   - `derived`: bits that follow the frequency (`from_freq` [low, high, value] rows and a `default`)
-  - `empty_when`: conditions (`bits` equals, `raw` bytes in a hex list, `num` in a list or equal to the channel index); any one means the slot is unused
-  - `create`, `clear`: operations (`fill` a table entry, set `bits`) for a new channel and for clearing one
-  - `refuse_clear_if`: conditions with a `reason`, including `references` (slots pointing at channels, as banks, zones and scan lists hold; `groups` and `group_stride` for many lists)
+  - `empty_when`: conditions (`bits` equals, `raw` bytes in a hex list, `num` in a list, equal to the channel index or, with `at_most_index`, a channel count); any one means the slot is unused
+  - `create`, `clear`: operations (`fill` a table entry, set `bits`) for a new channel and for clearing one; or `edit_only`, the reason why channels can only be changed
+  - `stored_count`: a num with the number of channels in use, on a radio that keeps them without gaps: only the next channel can be added and only the last cleared
+  - `locked`: channel numbers that are reported but never changed, each with the reason
+  - `refuse_clear_if`: conditions with a `reason`, including `references` (slots pointing at channels, as banks, zones and scan lists hold; `groups` and `group_stride` for many lists). A plan checks them after its settings, so it may clear a channel and drop the reference together
+  - `special`: a list of channel sets with names, stored like the numbered ones. `id`, `label`, `names` (one or more, `{n}` replaced by `first` to `first` + `count` - 1), `tables` (its own `record` and others), `without` (groups and extra fields it does not have), its own `empty_when`, `create` and `clear` where they differ (without `clear` a channel is never emptied), `ranges_hz` (one range per number that its channels stay in), `ascending` (one channel per band, so their frequencies stay in order) and `index` (what references elsewhere call its first channel)
 
 - `settings`: one entry per setting, `"name": {"label", "group", "kind", "at", ...}`. `at` is the image offset, `size` the length in bytes (default 1), `shift` and `width` pick bits of one byte. Kinds:
   - `number`: `min` and `max` or a list of `ranges`, in the unit shown; value = stored * `scale` + `add`; `stored` is `uint` (default, with `endian`), `bcd` or `digit_bytes` (one decimal digit per byte); `special` names stored values, such as `{"off": 0}`; `unit` is shown
   - `choice`: `values`, a list in stored order or an object of name and stored value
   - `bool`: stored 1 for true, or 0 with `inverted`
-  - `text`: `charset` and `pad`; `digits`: `digits` gives the character for each stored value (a space marks an unused one), `pad` ends the code, and `digits_when` (`at`, `size`, `match`, `digits`) gives other characters for radios with a matching text in the image. `full` asks for all characters or none, `pattern` is a regular expression a text must match
-  - `channel`: a memory number, stored counting from 0; `none` is the stored value for no channel
+  - `text`: `charset` and `pad`; `digits`: `digits` gives the character for each stored value (a space marks an unused one), `pad` ends the code, and `digits_when` (`at`, `size`, `match`, `digits`) gives other characters for radios with a matching text in the image. `length_at` is a byte that holds the text's length, `full` asks for all characters or none, `pattern` is a regular expression a text must match
+  - `channel`: a memory number, stored counting from 0; `none` is the stored value for no channel, `sets` the special channels it may name too
+  - `tone`: a tone stored as in the `code16` scheme, with its keys
 - Any kind also takes `count` with `stride`, and `first` or a list of `items`, to declare several alike (`{n}` in the name and label is replaced); `copies` (offsets that hold the same value); `also` (bits or `hex` bytes written with it); `from_freq` (bits that follow a frequency); `differs_from` (a setting that must hold another value); `when` (`at`, `size`, `match`: only for radios with a matching text in the image, such as a firmware version); `note`; and `read_only` with the reason
+- `lists`: zones, scan lists, contacts, messages and the like, `"name": {"label", "max", "tables", "used", "fields"}`:
+  - `first` (default 1) and `max`: the entries' numbers; `tables`: as for channels, one entry per number
+  - `used`: `count` (`at`, `size`, `endian`: how many entries are stored; they are kept without gaps, so only the next one can be added and only the last removed) or `bitmap` (`at`, one bit per entry, `inverted` when 0 means used) or `always` (entries that are always there)
+  - `blank`: what a new or removed entry holds, per table: `fill` (a byte value) and `set` (`hex` bytes by position)
+  - `fields`: declared like `settings`, with `at` counted in the entry of `table` (default the first one); `needed` marks one a new entry must give. The kind `members` holds numbers of channels or of entries of another list (`of`), or plain numbers such as DMR IDs (`numbers`: lowest and highest): `at`, `size`, `max`, `stride`, `add` (what is stored for the first number) and one of `end` (the value that ends the list), `count_at` (the byte with their number) or `free` (an empty slot; members then keep their slots, in no order). With `free`: `keep_mask` (a slot with one of these bits names something else and is kept) and `shown` (`at`, `stride`: a pointer per entry to a used slot, as a byte offset; `if_set` leaves an unset one alone)
+  - `order`: tables the radio finds entries by: `at`, `size`, `endian`, `by` (the field they are sorted by), `add` (what is stored for the first number), `tag` (`field` and `shift`: a choice stored in the upper bits) and `free` (what fills the rest)
+  - `counts`: `at`, `size`, `endian`: how many entries there are, or only those whose `field` has a `value`
+  - `current`: `field`, `entry`, `member`: where the image keeps the entry and slot the radio is on; both stay on one that exists
+  - a number in `settings`, `extra` or `fields` may carry `refers_to` (`channels` or a list's name)
 - `settings_like`: take the settings, `vfos` and `areas` of a built-in definition; own entries come on top, `null` leaves one out
 - `vfos`: `name` and the settings that hold its `freq`, `shift` (off, +, -), `offset`, `power` and `bandwidth` (wide, narrow), so that a changed VFO gets the licence check
 - `areas`: `at`, `size`, `holds`, `why`: documented parts of the image that no tool edits
@@ -161,3 +202,5 @@ Declare only what is documented or what you have checked on the radio: back the 
 The `baofeng-uv5r` protocol takes `idents` (identification magics, tried in order), `write_ranges` and optional `firmware_markers`: when given, only a radio whose firmware version contains one of them is written. Use it where a model with another channel layout answers to the same magic.
 
 The `anytone` protocol takes `models` (as the radio identifies itself) and `segments`: each part of the radio's memory kept in the image, a plain block (`size`) or `count` items of `item_size` bytes (`per_bank` of them `bank_stride` apart), with `enabled_by` naming the bitmap segment that says which items exist, and `writable` for the segments a write may change.
+
+The `baofeng-dm1702` protocol takes `blocks`: the IDs of the radio's 4 KB codeplug blocks in image order, null where the image has none (the radio keeps a block at any address and its ID in the block's last byte); `writable`: the IDs a write may change; and `write_firmware`: the beginnings of the firmware versions it may write to.

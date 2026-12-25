@@ -85,15 +85,20 @@ class ImageStore:
         with self._lock, self._events.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(entry, sort_keys=True) + "\n")
 
-    def latest_backup(self, rig: str) -> str | None:
+    def backups(self, rig: str) -> dict[str, float]:
+        """When the rig's memory was read, by image: the latest time each content was seen, newest last."""
         if not self._events.exists():
-            return None
-        latest = None
+            return {}
+        seen: dict[str, float] = {}
         for line in self._events.read_text(encoding="utf-8").splitlines():
             entry = json.loads(line)
             if entry["rig"] == rig and entry["event"] == "backup":
-                latest = entry["image"]
-        return latest
+                seen.pop(entry["image"], None)
+                seen[entry["image"]] = entry["ts"]
+        return seen
+
+    def latest_backup(self, rig: str) -> str | None:
+        return next(reversed(self.backups(rig)), None)
 
     def export_chirp(self, image_id: str, chirp: dict) -> Path:
         """The image as a CHIRP .img file in the exports folder."""

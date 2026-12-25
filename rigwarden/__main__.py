@@ -14,7 +14,7 @@ from .cty import CtyError
 from .licence import ProfileError, file_sha256
 from .memory.definition import BUILTIN_DIR as RADIO_DIR
 from .memory.definition import DefinitionError, load_definitions, parse_definition, roundtrip
-from .memory.protocols import ProtocolError, open_serial, protocol_for
+from .memory.protocols import ProtocolError, open_radio, protocol_for
 from .memory.store import chirp_file, strip_chirp_metadata
 from .n1mm import N1mmListener
 from .server import Station, build_server
@@ -39,7 +39,7 @@ def main(argv: list[str] | None = None) -> int:
     check.add_argument("image", type=Path, nargs="?", help="a backup or CHIRP .img of the radio")
     read = sub.add_parser("radio-read", help="read a radio's memory into a CHIRP .img file (reads only)")
     read.add_argument("radio", help="a built-in definition id, or the path of a definition file")
-    read.add_argument("port", help="the programming cable's serial port, e.g. /dev/ttyACM0 or COM3")
+    read.add_argument("port", help="the programming cable's port, e.g. /dev/ttyACM0, /dev/usb/lp0, usb:0483:5780 or COM3")
     read.add_argument("output", type=Path)
     args = parser.parse_args(argv)
 
@@ -115,9 +115,12 @@ def radio_check(path: Path, image_path: Path | None) -> int:
     for item in definition.list_settings(image):
         shown = f"stored {item['stored']}" if "stored" in item else item["value"]
         print(f"     {item['name']:<28} {shown!r:<18} {item['label']}{' (read only)' if 'read_only' in item else ''}")
+    for name in definition.lists:
+        for number, entry in definition.list_entries(image, name).items():
+            print(f"     {name} {number}: {entry}")
     result = roundtrip(definition, image)
     print(f"{result['channels']} channels; {len(result['problems'])} problems; "
-          f"{len(result['changed_offsets'])} bytes differ when every channel and setting is rewritten as new")
+          f"{len(result['changed_offsets'])} bytes differ when every channel, setting and list entry is rewritten as new")
     for problem in result["problems"]:
         print(f"  problem: {problem}")
     if result["changed_offsets"]:
@@ -134,19 +137,20 @@ def radio_check(path: Path, image_path: Path | None) -> int:
 
 def print_channels(definition, image: bytes) -> None:
     channels, problems = definition.channels(image)
-    for ch in channels:
+    special, special_problems = definition.special_channels(image)
+    for ch in channels + special:
         tx = ch.tx_hz()
         print(f"{ch.number:>4} {ch.freq_hz / 1e6:>11.5f} {ch.duplex or '=':>5} "
               f"{'-' if tx is None else f'{tx / 1e6:.5f}':>11} {ch.mode:<4} "
               f"{ch.tx_tone or '-':>6}/{ch.rx_tone or '-':<6} {ch.power:<5} {'S' if ch.skip else ' '} {ch.name}")
-    for problem in problems:
+    for problem in problems + special_problems:
         print(f"{problem['number']:>4} cannot be read: {problem['problem']}")
 
 
 READ_ATTEMPTS = 2  # a read that fails its checksum is taken once more before giving up
 
 
-def radio_read(radio: str, port_name: str, output: Path, open_port=open_serial) -> int:
+def radio_read(radio: str, port_name: str, output: Path, open_port=open_radio) -> int:
     try:
         if radio.endswith(".json"):
             path = Path(radio)
