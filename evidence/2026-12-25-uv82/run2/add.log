@@ -1,0 +1,16 @@
+ok: only serial port is the CH340: ['ttyUSB0']
+ok: no earlier run recorded
+backup 1 {"image": "c360b844e5c4", "radio": "baofeng-uv-82", "info": {"ident": "aa307904000520dd", "version": "???????", "firmware_supported": true}, "used_channels": 21, "undecodable": []}
+backup 2 {"image": "c360b844e5c4", "radio": "baofeng-uv-82", "info": {"ident": "aa307904000520dd", "version": "???????", "firmware_supported": true}, "used_channels": 21, "undecodable": []}
+ok: both backups identical
+ok: 21 channels used, 127 empty
+ok: firmware_supported is true
+base c360b844e5c4
+plan {"id": "b3513fb3", "rig": "uv82", "radio": "baofeng-uv-82", "base": "c360b844e5c4", "image": "ce7de30ecd7f", "changes": [{"number": 127, "change": "added", "before": null, "after": {"number": 127, "freq_hz": 145500000, "name": "Test", "duplex": "off", "offset_hz": 0, "mode": "FM", "tx_tone": "", "rx_tone": "", "power": "Low", "skip": false, "tx_hz": null}, "fields": [], "transmit": "receive only"}], "problems": [], "warnings": "19 about unchanged channels", "created": 1798203027.3459005, "writable": true}
+ok: 127 is the only change, no problems
+ok: changed bytes are all in slot 127
+Write 1 channel change(s) to Baofeng UV-82 (uv82, /dev/serial/by-id/usb-1a86_USB_Serial-if00-port0):
+  127: added 145.5000 MHz FM no TX 'Test'
+Type 1299 to write, or decline.
+WRITING 16:50:27
+ERROR ProgrammingError: the radio did not finish the last read; nothing was written

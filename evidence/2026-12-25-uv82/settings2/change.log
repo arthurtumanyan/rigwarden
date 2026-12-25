@@ -1,0 +1,7 @@
+Write 2 setting change(s) to Baofeng UV-82 (uv82, /dev/serial/by-id/usb-1a86_USB_Serial-if00-port0):
+  Squelch level: 3 -> 2
+  Power-on message, line 1: 'WELCOME' -> 'TEST'
+Type 22A0 to write, or decline.
+{'blocks_written': 2, 'verified': False, 'image': '1f9439307ba6', 'changes': 0, 'settings': 2, 'next': 'the radio did not confirm the data; read it back with memory_verify (Yaesu: put the radio in clone mode and start sending on it)'}
+verify: {'image': '1f9439307ba6', 'backup': '1f9439307ba6', 'matches': True, 'differing_bytes': 0, 'changes': [], 'settings': []} changed bytes: {'0xe28': '03 to 02', '0x1828': '57 to 54', '0x182a': '4c to 53', '0x182b': '43 to 54', '0x182c': '4f to 20', '0x182d': '4d to 20', '0x182e': '45 to 20'}
+STEP change OK

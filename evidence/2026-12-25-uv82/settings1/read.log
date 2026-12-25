@@ -1,0 +1,15 @@
+Traceback (most recent call last):
+  File "~/uv82-test/settings/uv82_settings_test.py", line 78, in <module>
+    main(*sys.argv[1:4])
+  File "~/uv82-test/settings/uv82_settings_test.py", line 36, in main
+    first, second = prog.backup("uv82"), prog.backup("uv82")
+                                         ^^^^^^^^^^^^^^^^^^^
+  File "~/rigwarden-settings/rigwarden/memory/programmer.py", line 134, in backup
+    result = protocol.download(port)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+  File "~/rigwarden-settings/rigwarden/memory/protocols.py", line 277, in download
+    ident = self.ident(port)
+            ^^^^^^^^^^^^^^^^
+  File "~/rigwarden-settings/rigwarden/memory/protocols.py", line 250, in ident
+    raise ProtocolError(f"radio not identified ({error}); check the cable and that the radio is on")
+rigwarden.memory.protocols.ProtocolError: radio not identified (no answer to the identification); check the cable and that the radio is on

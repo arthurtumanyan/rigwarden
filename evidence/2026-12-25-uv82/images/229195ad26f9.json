@@ -1,0 +1,17 @@
+{
+ "created": "2026-12-25T12:39:57Z",
+ "id": "229195ad26f9",
+ "info": {
+  "firmware_supported": true,
+  "ident": "aa307904000520dd",
+  "version": "???????"
+ },
+ "radio": "baofeng-uv-82",
+ "rig": "uv82",
+ "sha256": "229195ad26f971f3bda8b76cd404920a5e19e09317d0ea354e88247ab677dc7f",
+ "size": 6472,
+ "source": "radio",
+ "sources": [
+  "radio"
+ ]
+}

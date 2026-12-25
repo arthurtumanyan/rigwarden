@@ -1,0 +1,20 @@
+ok: only serial port is the CH340: ['ttyUSB0']
+backup 3 {"image": "ce7de30ecd7f", "radio": "baofeng-uv-82", "info": {"ident": "aa307904000520dd", "version": "???????", "firmware_supported": true}, "used_channels": 22, "undecodable": []}
+diff from base {"radio": "baofeng-uv-82", "changes": [{"number": 127, "change": "added", "before": null, "after": {"number": 127, "freq_hz": 145500000, "name": "Test", "duplex": "off", "offset_hz": 0, "mode": "FM", "tx_tone": "", "rx_tone": "", "power": "Low", "skip": false, "tx_hz": null}, "fields": []}]}
+ok: 127 is the only channel that differs from the base
+ok: no byte outside slot 127 differs from the base
+plan {"id": "994ab838", "rig": "uv82", "radio": "baofeng-uv-82", "base": "ce7de30ecd7f", "image": "c360b844e5c4", "changes": [{"number": 127, "change": "cleared", "before": {"number": 127, "freq_hz": 145500000, "name": "Test", "duplex": "off", "offset_hz": 0, "mode": "FM", "tx_tone": "", "rx_tone": "", "power": "Low", "skip": false, "tx_hz": null}, "after": null, "fields": []}], "problems": [], "warnings": "19 about unchanged channels", "created": 1798203278.2022011, "writable": true}
+ok: 127 is the only change, no problems
+ok: changed bytes are all in slot 127
+Write 1 channel change(s) to Baofeng UV-82 (uv82, /dev/serial/by-id/usb-1a86_USB_Serial-if00-port0):
+  127: clear (was 145.5000 MHz Test)
+Type 3822 to write, or decline.
+WRITING 16:54:38
+write {"blocks_written": 2, "verified": false, "image": "c360b844e5c4", "changes": 1, "next": "the radio did not confirm the data; read it back with memory_verify (Yaesu: put the radio in clone mode and start sending on it)"}
+verify {"image": "c360b844e5c4", "backup": "c360b844e5c4", "matches": true, "differing_bytes": 0, "changes": []}
+ok: read-back matches the plan image
+final id c360b844e5c4 base id c360b844e5c4 byte-identical: True
+base -> final: 0 bytes differ []
+uv82-a.img -> final: 15 bytes differ ['0x07f9: 00->ff', '0x07fa: 57->ff', '0x07fb: 15->ff', '0x07fc: 00->ff', '0x07fd: 00->ff', '0x07fe: 57->ff', '0x07ff: 15->ff', '0x0800: 00->ff', '0x0801: 00->ff', '0x0802: 00->ff', '0x0803: 00->ff', '0x0804: 00->ff', '0x0805: 00->ff', '0x0806: 00->ff', '0x0807: 44->ff']
+channel 127: empty
+STAGE DONE clear

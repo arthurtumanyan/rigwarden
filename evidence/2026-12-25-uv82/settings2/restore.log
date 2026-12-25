@@ -1,0 +1,4 @@
+before restore: {'0xe28': '03 to 02', '0x1828': '57 to 54', '0x182a': '4c to 53', '0x182b': '43 to 54', '0x182c': '4f to 20', '0x182d': '4d to 20', '0x182e': '45 to 20'}
+{'blocks_written': 2, 'verified': False}
+base c360b844e5c4 final c360b844e5c4 differing {}
+STEP restore OK
