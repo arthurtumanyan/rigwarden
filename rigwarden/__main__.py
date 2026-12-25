@@ -137,12 +137,13 @@ def radio_check(path: Path, image_path: Path | None) -> int:
 
 def print_channels(definition, image: bytes) -> None:
     channels, problems = definition.channels(image)
-    for ch in channels:
+    special, special_problems = definition.special_channels(image)
+    for ch in channels + special:
         tx = ch.tx_hz()
         print(f"{ch.number:>4} {ch.freq_hz / 1e6:>11.5f} {ch.duplex or '=':>5} "
               f"{'-' if tx is None else f'{tx / 1e6:.5f}':>11} {ch.mode:<4} "
               f"{ch.tx_tone or '-':>6}/{ch.rx_tone or '-':<6} {ch.power:<5} {'S' if ch.skip else ' '} {ch.name}")
-    for problem in problems:
+    for problem in problems + special_problems:
         print(f"{problem['number']:>4} cannot be read: {problem['problem']}")
 
 

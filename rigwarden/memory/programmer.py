@@ -157,14 +157,18 @@ class Programmer:
                                               "info": result.info})
         self.store.record("backup", rig_id, meta["id"])
         channels, problems = definition.channels(result.image)
-        return {"image": meta["id"], "radio": definition.id, "info": result.info,
-                "used_channels": len(channels), "undecodable": problems}
+        special, special_problems = definition.special_channels(result.image)
+        return {"image": meta["id"], "radio": definition.id, "info": result.info, "used_channels": len(channels),
+                "special_channels": len(special), "undecodable": problems + special_problems}
 
     def channels(self, image_id: str, first: int = 0, last: int = 0) -> dict:
         image, meta, definition = self._image(image_id)
         channels, problems = definition.channels(image)
         if first or last:
             channels = [c for c in channels if (not first or c.number >= first) and (not last or c.number <= last)]
+        else:
+            special, special_problems = definition.special_channels(image)
+            channels, problems = channels + special, problems + special_problems
         return {"image": image_id, "radio": definition.id, "source": meta["source"],
                 "channels": [c.as_dict() for c in channels], "undecodable": problems}
 
@@ -200,7 +204,7 @@ class Programmer:
         return {"radio": definition.id, "changes": _diff(definition, a, b),
                 "settings": _settings_diff(definition, a, b), "lists": _lists_diff(definition, a, b)}
 
-    def plan(self, rig_id: str, changes: list[dict], clear: list[int], csv_text: str, settings: dict,
+    def plan(self, rig_id: str, changes: list[dict], clear: list[int | str], csv_text: str, settings: dict,
              lists: dict) -> dict:
         link = self._link(rig_id)
         definition = self.definitions[link.radio]
@@ -210,9 +214,12 @@ class Programmer:
         base, _, _ = self._image(base_id)
         work = bytearray(base)
         problems: list[str] = []
-        for number in sorted(clear, reverse=True):
+        cleared = []
+        for number in sorted(map(definition.number, clear), key=lambda n: (isinstance(n, str), n), reverse=True):
             try:
-                definition.apply(work, number, None)
+                if definition.in_use(work, number):
+                    definition.clear(work, number)
+                    cleared.append(number)
             except ChannelError as exc:
                 problems.append(str(exc))
         wanted = []
@@ -232,6 +239,9 @@ class Programmer:
         problems += definition.write_settings(work, settings)
         problems += definition.write_lists(work, lists)
         problems += sorted(definition.dangling(work) - definition.dangling(base))
+        for number in cleared:
+            if not definition.in_use(work, number):
+                problems += definition.references_to(work, number)
         definition.apply_checksums(work)
         diff = _diff(definition, base, bytes(work))
         settings_diff = _settings_diff(definition, base, bytes(work))
@@ -281,8 +291,9 @@ class Programmer:
             raise ChannelError("each change needs a channel number")
         if not isinstance(fields.get("extra", {}), dict):
             raise ChannelError("extra must be an object of field names and values")
-        number = int(fields["number"])
-        current = definition.decode(work, number) if number in definition.numbers else None
+        number = definition.number(fields["number"])
+        fields = {**fields, "number": number}
+        current = definition.decode(work, number) if number in definition.every_number else None
         if current is not None and not whole:
             merged = {**asdict(current), **fields}
         else:
@@ -395,7 +406,7 @@ class Programmer:
 
 def _diff(definition: RadioDefinition, a: bytes, b: bytes) -> list[dict]:
     out = []
-    for number in definition.numbers:
+    for number in definition.every_number:
         try:
             old, new = definition.decode(a, number), definition.decode(b, number)
         except ChannelError as exc:
@@ -445,9 +456,10 @@ def _lists_diff(definition: RadioDefinition, a: bytes, b: bytes) -> list[dict]:
     return out
 
 
-def _slot_bytes(definition: RadioDefinition, image: bytes, number: int) -> bytes:
-    index = number - definition.first
-    starts = [(t.start(index), max(t.stride, 1)) for t in definition.tables.values()]
+def _slot_bytes(definition: RadioDefinition, image: bytes, number: int | str) -> bytes:
+    part = definition.part(number)
+    index = part.numbers.index(number)
+    starts = [(t.start(index), max(t.stride, 1)) for t in part.tables.values()]
     return b"".join(bytes(image[start:start + size]) for start, size in starts)
 
 

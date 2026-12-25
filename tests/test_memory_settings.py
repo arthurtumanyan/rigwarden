@@ -43,6 +43,10 @@ def sample_values(item, definition):
         return [takes["values"][0], takes["values"][-1]]
     if item.kind == "channel":
         return [definition.first, definition.first + 1]
+    if item.kind == "members":
+        return [[definition.first], [definition.first, definition.first + 1]]
+    if item.kind == "tone":
+        return ["88.5", "D754R"]
     known = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
     letters = [c for c in known if c in takes["characters"]]
     return [letters[0] * item.size, letters[-1] * item.size]
@@ -121,9 +125,8 @@ def test_code_characters_follow_the_firmware():
 def test_ft70_texts_codes_and_cross_checks():
     image = blank(FT70)
     image[0x480:0x492] = bytes(range(1, 19))
-    written(FT70, {"power_on_message": "W1AW", "bank_24_name": "HF"}, image)
+    written(FT70, {"power_on_message": "W1AW"}, image)
     assert image[0x480:0x492] == b"\x00\x00W1AW\xff\xff" + b"\xff" * 10
-    assert image[0xEFE + 23 * 18:0xEFE + 24 * 18] == b"\x00\x00HF" + b"\xff" * 14
     problems = FT70.write_settings(image, {"callsign": "/W1AW", "password_digits": "123", "power_on_message": "w1"})
     text = " ".join(problems)
     assert "first character" in text and "needs 4 characters" in text and "cannot hold 'w'" in text
@@ -184,8 +187,8 @@ def test_every_setting_stays_inside_its_own_bytes(definition):
             continue
         for value in sample_values(item, definition):
             work = bytearray(image)
-            item.write(work, value, definition.numbers)
-            assert item.read(work, definition.numbers) == value, name
+            item.write(work, value, definition.references(item))
+            assert item.read(work, definition.references(item)) == value, name
             assert set(changed(image, work)) <= item.covers(), name
             work = bytearray(image)
             definition.write_settings(work, {name: value})
@@ -286,7 +289,7 @@ def test_settings_are_listed_planned_confirmed_and_written(uv82):
     squelch = next(s for s in listed["settings"] if s["name"] == "squelch")
     assert squelch["value"] == 0 and squelch["takes"] == {"ranges": [[0, 9]]}
     assert {s["group"] for s in listed["settings"]} == {"menu"} and "limits" in listed["groups"]
-    assert listed["undocumented_bytes"] > 0 and any("VFO A tones" in a["holds"] for a in listed["not_editable"])
+    assert listed["undocumented_bytes"] > 0 and any("FM broadcast preset" in a["holds"] for a in listed["not_editable"])
     everything = ok(server, "memory_settings", {"image_id": backup["image"]})
     assert "licence check" in next(s for s in everything["settings"] if s["name"] == "limit_uhf_high")["read_only"]
 

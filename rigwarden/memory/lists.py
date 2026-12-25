@@ -70,7 +70,7 @@ class MembersField:
     def raw(self, image: bytes | bytearray, base: int = 0) -> bytes:
         return bytes(image[base + at] for at in sorted(self.covers()))
 
-    def read(self, image: bytes | bytearray, channels: range, base: int = 0) -> list[int]:
+    def read(self, image: bytes | bytearray, channels: dict[int, int | str], base: int = 0) -> list[int]:
         spec, stored = self.spec, self._stored(image, base)
         if "free" in spec:
             stored = sorted({n for n in stored if n != spec["free"] and not self._kept(n)})
@@ -88,7 +88,7 @@ class MembersField:
             raise SettingError(f"{self.name}: a stored member is not a number the definition knows")
         return [n - spec.get("add", 0) + self.first for n in stored]
 
-    def write(self, image: bytearray, value, channels: range, base: int = 0) -> None:
+    def write(self, image: bytearray, value, channels: dict[int, int | str], base: int = 0) -> None:
         spec = self.spec
         if not isinstance(value, list) or any(isinstance(n, bool) or not isinstance(n, int) for n in value):
             raise SettingError(f"{self.name} is a list of numbers")
@@ -204,7 +204,7 @@ class RecordList:
 
     # Entries ----------------------------------------------------------------
 
-    def entry(self, image: bytes | bytearray, number: int, channels: range) -> dict | None:
+    def entry(self, image: bytes | bytearray, number: int, channels: dict[int, int | str]) -> dict | None:
         """The entry by field name, or None when it is unused. A field whose stored value
         the definition does not know is given as its bytes under ``stored``."""
         if not self.is_used(image, number):
@@ -217,11 +217,11 @@ class RecordList:
                 stored[name] = item.raw(image, self.base(item, number)).hex()
         return {**found, **({"stored": stored} if stored else {})}
 
-    def entries(self, image: bytes | bytearray, channels: range) -> dict[int, dict]:
+    def entries(self, image: bytes | bytearray, channels: dict[int, int | str]) -> dict[int, dict]:
         found = {number: self.entry(image, number, channels) for number in self.numbers}
         return {number: entry for number, entry in found.items() if entry is not None}
 
-    def write(self, image: bytearray, number: int, values: dict | None, channels: range) -> None:
+    def write(self, image: bytearray, number: int, values: dict | None, channels: dict[int, int | str]) -> None:
         """Change, add or (values None) remove an entry. Fields left out keep their value,
         and fields that already hold the value are not rewritten."""
         where = f"{self.label} {number}"
@@ -265,7 +265,7 @@ class RecordList:
                 if held != item.spec["free"] or not pointer.get("if_set"):
                     image[at:at + size] = item.first_shown(image, self.base(item, number), held).to_bytes(size, order)
 
-    def finish(self, image: bytearray, channels: range) -> None:
+    def finish(self, image: bytearray, channels: dict[int, int | str]) -> None:
         """Bring what the radio keeps about the list as a whole in line with its entries."""
         entries = self.entries(image, channels) if self.order or self.counts else {}
         keys = {spec["by"] for spec in self.order} | {spec["tag"]["field"] for spec in self.order if "tag" in spec} | {
@@ -305,7 +305,7 @@ class RecordList:
             image[state["entry"]:state["entry"] + size] = entry.to_bytes(size, order)
             image[state["member"]:state["member"] + size] = shown.to_bytes(size, order)
 
-    def references(self, image: bytes | bytearray, channels: range) -> set[tuple[str, str, int]]:
+    def references(self, image: bytes | bytearray, channels: dict[int, int | str]) -> set[tuple[str, str, int]]:
         """(where, channels or a list's name, number) of everything the used entries name."""
         found = set()
         for number, entry in self.entries(image, channels).items():

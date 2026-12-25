@@ -121,14 +121,10 @@ def test_ft70_single_tone_rules():
     assert any("no squelch type" in r for r in reasons)
 
 
-def test_ft70_refuses_to_clear_bank_members_and_the_priority_channel():
+def test_ft70_refuses_to_clear_the_priority_channel():
     image = blank(FT70)
-    for n in (1, 2):
-        FT70.apply(image, n, Channel(n, 145_500_000, power="Low"))
-    image[5450:5452] = (0).to_bytes(2, "big")      # memory 1 in bank 1
-    image[1484:1486] = (1).to_bytes(2, "big")      # memory 2 is the priority channel
-    with pytest.raises(ChannelError, match="bank"):
-        FT70.apply(image, 1, None)
+    FT70.apply(image, 2, Channel(2, 145_500_000, power="Low"))
+    image[1484:1486] = (1).to_bytes(2, "big")
     with pytest.raises(ChannelError, match="priority"):
         FT70.apply(image, 2, None)
 

@@ -57,6 +57,13 @@ It vouches for that one radio. Another radio on the same cable needs its own che
 
 Fields that belong to one channel (busy lock, PTT-ID, DMR colour code and time slot, tuning step) are in the channel's `extra`: `{"number": 5, "extra": {"busy_lock": true}}`. `memory_radios` lists them per radio as `channel_extra`.
 
+Some radios keep channels outside the numbered ones. They have a name instead of a number, follow the numbered ones in `memory_channels`, and are planned the same way, licence check included: `{"number": "Home7", "freq_hz": 145500000}`. `memory_radios` lists them as `special_channels`:
+
+- **FT-70D**: `Skip901` to `Skip999` (frequencies the scan passes over), `L1`, `U1` to `L50`, `U50` (limits of the programmable memory scan) and `Home1` to `Home12` (one per band, never empty). The licence check covers the whole signal, so a scan limit right on a band edge is refused; put it inside the band.
+- **UV-K5**: `F1A`, `F1B` to `F7A`, `F7B`, the VFOs A and B on each band. Each stays inside its band.
+
+The banks of the FT-70D are the list `banks` (`memory_lists`): `{"lists": {"banks": {"1": {"name": "LOCAL", "members": [5, 12, 13]}}}}` in a plan names bank 1 and makes these its members, in no particular order. A memory in a bank can be cleared in the same plan that takes it out of the bank. The setting `priority_channel` takes a memory number, a scan limit such as `"L1"`, or null.
+
 Some of the image is shown and never written:
 
 - **Transmit limits** (`limits`): band limits and transmit unlocks. The licence check counts on them to know where a radio can transmit.
@@ -71,14 +78,14 @@ What each image holds:
 
 | Definition | Settings | In a channel's `extra` | Read only | Not edited yet |
 | --- | --- | --- | --- | --- |
-| baofeng-uv-5r, baofeng-uv-82 | menu, both VFOs, DTMF and PTT-ID codes, power-on text | busy lock, PTT-ID | band limits, squelch thresholds, firmware texts | VFO tones, FM preset, DTMF control codes |
-| quansheng-uv-k5 | menu, side keys, scan lists, DTMF codes and contacts, FM presets, power-on text | busy lock, reverse, PTT-ID, DTMF decoding, step, scan lists | transmit bands, scrambler | 14 VFOs, power-on password, calibration |
-| yaesu-ft70d | set mode, digital, scan, DTMF memories, bank names, priority channel, password | RF squelch, attenuator, bell, clock shift, name display, step | | bank members, home, skip search and PMS channels, VFO states, P1 and P2 keys |
+| baofeng-uv-5r, baofeng-uv-82 | menu, both VFOs, DTMF and PTT-ID codes, power-on text | busy lock, PTT-ID | band limits, squelch thresholds, firmware texts | FM preset, DTMF control codes |
+| quansheng-uv-k5 | menu, side keys, scan lists, DTMF codes and contacts, FM presets, power-on text; the 14 VFOs as special channels | busy lock, reverse, PTT-ID, DTMF decoding, step, scan lists | transmit bands, scrambler | power-on password, calibration |
+| yaesu-ft70d | set mode, digital, scan, DTMF memories, priority channel, password; the 24 banks as a list; home, skip search and PMS channels as special channels | AMS or fixed mode, RF squelch, attenuator, bell, clock shift, name display, step, scan type, PR frequency | | VFO states, P1 and P2 keys, the reverse tone, pager and similar squelch types of a channel |
 | anytone-d878uv2 | none: its settings are not in the image | DMR contact, colour code, time slot, ID, lists and flags | | zones, scan lists |
 
 On a UV-5R with firmware before BFB291, voice prompts, tuning steps, squelch thresholds and band limits are stored differently and are left out.
 
-What has been tried on a radio so far: channel writes on the UV-82 and the FT-70D. On the UV-82 two settings, the squelch level and the first power-on line, were also written, read back exactly and restored to the first backup byte for byte; whether the radio then behaved accordingly was not checked. The FT-70D settings were also read from a real radio's image, where the values, the spare copies and their sums agree. Settings writes on every other radio, and everything on the UV-5R, UV-K5 and D878UVII, have only been tried on a simulated radio.
+What has been tried on a radio so far: channel writes on the UV-82 and the FT-70D. On the UV-82 two settings, the squelch level and the first power-on line, were also written, read back exactly and restored to the first backup byte for byte; whether the radio then behaved accordingly was not checked. The FT-70D settings were also read from a real radio's image, where the values, the spare copies and their sums agree. Settings writes on every other radio, and everything on the UV-5R, UV-K5 and D878UVII, have only been tried on a simulated radio. So have the banks, the special channels and the VFO tones; the home channels were also read from a real FT-70D's image and hold the frequencies one expects there, in ascending order.
 
 ## What stops a write
 
@@ -141,20 +148,22 @@ A definition is JSON with `"format": "rigwarden-radio/1"`. Offsets are bytes in 
   - `tones`: `code16` (16-bit tx/rx nums: values in `none` mean no tone, CTCSS as tenths of Hz from `ctcss_min`, DCS as list index + 1 with `reversed_add` for reversed), `flag_index` (code and type bits per direction, `types` for none, ctcss, dcs, dcs_reversed), `type_index` (type bits, a CTCSS index with `ctcss_index_offset` and a DCS num holding the octal code as binary, plus `inverted_add`, per direction; optional `squelch` bits set to `tone` or `carrier`), `bcd16` (16-bit tx/rx nums whose hex digits are the tone: 0885 is 88.5 Hz, 8023 is DCS 023, C023 the same reversed; `none` as in `code16`) or `single_tone` (one tone index, one DCS index, a `mode` bits field with a `modes` list of [tx, rx] kinds, and `polarity`); `dcs` picks `standard` or `standard+645`
   - `name`: `table`, `at`, `length`, `pad`, optional `tail` and `tail_fill`, `charset`, `upper`, and `also` operations when the name changes
   - `power`: `bits` and `levels` (`name`, `watts`, `value`)
-  - `extra`: further fields of a channel, declared like `settings` with `at` counted in the entry of `table` (default `record`); `transmits_on_receive` marks a switch that makes the radio transmit on the receive frequency
+  - `extra`: further fields of a channel, declared like `settings` with `at` counted in the entry of `table` (default `record`); the kind `mode_variant` gives `values` as combinations of the `mode` fields, by variant and mode, for a mode that comes in several forms; `transmits_on_receive` marks a switch that makes the radio transmit on the receive frequency
   - `derived`: bits that follow the frequency (`from_freq` [low, high, value] rows and a `default`)
   - `empty_when`: conditions (`bits` equals, `raw` bytes in a hex list, `num` in a list, equal to the channel index or, with `at_most_index`, a channel count); any one means the slot is unused
   - `create`, `clear`: operations (`fill` a table entry, set `bits`) for a new channel and for clearing one; or `edit_only`, the reason why channels can only be changed
   - `stored_count`: a num with the number of channels in use, on a radio that keeps them without gaps: only the next channel can be added and only the last cleared
   - `locked`: channel numbers that are reported but never changed, each with the reason
-  - `refuse_clear_if`: conditions with a `reason`, including `references` (slots pointing at channels, as banks, zones and scan lists hold; `groups` and `group_stride` for many lists)
+  - `refuse_clear_if`: conditions with a `reason`, including `references` (slots pointing at channels, as banks, zones and scan lists hold; `groups` and `group_stride` for many lists). A plan checks them after its settings, so it may clear a channel and drop the reference together
+  - `special`: a list of channel sets with names, stored like the numbered ones. `id`, `label`, `names` (one or more, `{n}` replaced by `first` to `first` + `count` - 1), `tables` (its own `record` and others), `without` (groups and extra fields it does not have), its own `empty_when`, `create` and `clear` where they differ (without `clear` a channel is never emptied), `ranges_hz` (one range per number that its channels stay in), `ascending` (one channel per band, so their frequencies stay in order) and `index` (what references elsewhere call its first channel)
 
 - `settings`: one entry per setting, `"name": {"label", "group", "kind", "at", ...}`. `at` is the image offset, `size` the length in bytes (default 1), `shift` and `width` pick bits of one byte. Kinds:
   - `number`: `min` and `max` or a list of `ranges`, in the unit shown; value = stored * `scale` + `add`; `stored` is `uint` (default, with `endian`), `bcd` or `digit_bytes` (one decimal digit per byte); `special` names stored values, such as `{"off": 0}`; `unit` is shown
   - `choice`: `values`, a list in stored order or an object of name and stored value
   - `bool`: stored 1 for true, or 0 with `inverted`
   - `text`: `charset` and `pad`; `digits`: `digits` gives the character for each stored value (a space marks an unused one), `pad` ends the code, and `digits_when` (`at`, `size`, `match`, `digits`) gives other characters for radios with a matching text in the image. `length_at` is a byte that holds the text's length, `full` asks for all characters or none, `pattern` is a regular expression a text must match
-  - `channel`: a memory number, stored counting from 0; `none` is the stored value for no channel
+  - `channel`: a memory number, stored counting from 0; `none` is the stored value for no channel, `sets` the special channels it may name too
+  - `tone`: a tone stored as in the `code16` scheme, with its keys
 - Any kind also takes `count` with `stride`, and `first` or a list of `items`, to declare several alike (`{n}` in the name and label is replaced); `copies` (offsets that hold the same value); `also` (bits or `hex` bytes written with it); `from_freq` (bits that follow a frequency); `differs_from` (a setting that must hold another value); `when` (`at`, `size`, `match`: only for radios with a matching text in the image, such as a firmware version); `note`; and `read_only` with the reason
 - `lists`: zones, scan lists, contacts, messages and the like, `"name": {"label", "max", "tables", "used", "fields"}`:
   - `first` (default 1) and `max`: the entries' numbers; `tables`: as for channels, one entry per number
