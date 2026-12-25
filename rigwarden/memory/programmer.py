@@ -250,6 +250,9 @@ class Programmer:
             try:
                 ch = self._merge(definition, work, fields, whole)
                 definition.apply(work, ch.number, ch)
+                if ch.skip and "skip" not in definition.spec:
+                    warnings.append(f"channel {ch.number}: skip is left out, this radio keeps none per channel; "
+                                    "what it scans is in its scan lists or its own menu")
             except ChannelError as exc:
                 problems.append(str(exc))
         problems += definition.write_settings(work, settings)
@@ -308,7 +311,8 @@ class Programmer:
         for key in ("model", "firmware", "version", "ident"):
             if was.get(key) != now.get(key):
                 raise ProgrammingError(f"backup {image_id} was read with {key} {was.get(key)!r} and the radio now has "
-                                       f"{now.get(key)!r}; its memory may be laid out differently, so it is not put back")
+                                       f"{now.get(key)!r}; its memory may be laid out differently, so it stays as it "
+                                       "is")
         return image
 
     def _vfo_problems(self, definition: RadioDefinition, work: bytearray,
