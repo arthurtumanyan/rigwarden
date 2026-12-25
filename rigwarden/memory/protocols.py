@@ -193,7 +193,10 @@ class QuanshengK5(CloneProtocol):
 
 
 class BaofengUv5r(CloneProtocol):
-    """Baofeng UV-5R family: identification magic, then 'S' reads and 'X' writes."""
+    """Baofeng UV-5R family: identification magic, then 'S' reads and 'X' writes.
+
+    Models that lay out their channels differently can answer to the same magic; with
+    ``firmware_markers`` only a radio whose firmware version contains one is written."""
 
     name = "baofeng-uv5r"
     random_access = True
@@ -204,6 +207,7 @@ class BaofengUv5r(CloneProtocol):
     def __init__(self, params: dict, image_size: int, sleep=time.sleep):
         super().__init__(params, image_size, sleep)
         self.idents = [bytes.fromhex(i) for i in params["idents"]]
+        self.firmware_markers = tuple(params.get("firmware_markers", ()))
         self.write_ranges = [tuple(r) for r in params["write_ranges"]]
 
     def to_image(self, addr: int) -> int:
@@ -255,11 +259,14 @@ class BaofengUv5r(CloneProtocol):
         self.sleep(0.05)
         return data
 
-    def _version(self, port) -> tuple[bytes, bool]:
+    def supported(self, version: str) -> bool:
+        return any(marker in version for marker in self.firmware_markers)
+
+    def _version(self, port) -> tuple[str, bool]:
         self.read_block(port, 0x1E80, 0x40, True)
         block = self.read_block(port, 0x1EC0, 0x40, False)
         last = self.read_block(port, 0x1FC0, 0x40, False)
-        return block[48:62], last[15:16] == b"\xff"
+        return block[48:62].decode("latin-1").strip("\x00\xff "), last[15:16] == b"\xff"
 
     def download(self, port) -> Download:
         port.timeout = self.timeout
@@ -276,7 +283,10 @@ class BaofengUv5r(CloneProtocol):
         image = b"".join(data)
         if len(image) != self.image_size:
             raise ProtocolError(f"read {len(image)} bytes, expected {self.image_size}")
-        return Download(image, {"ident": ident.hex(), "version": version.decode("latin-1").strip("\x00\xff ")})
+        info = {"ident": ident.hex(), "version": version}
+        if self.firmware_markers:
+            info["firmware_supported"] = self.supported(version)
+        return Download(image, info)
 
     def upload(self, port, base: bytes, image: bytes, info: dict) -> dict:
         port.timeout = self.timeout
@@ -284,7 +294,9 @@ class BaofengUv5r(CloneProtocol):
         if ident != base[:self.IDENT_LEN] or image[:self.IDENT_LEN] != base[:self.IDENT_LEN]:
             raise ProtocolError("the radio identifies differently from the backup; take a new backup")
         version, _ = self._version(port)
-        if version.decode("latin-1").strip("\x00\xff ") != info.get("version"):
+        if self.firmware_markers and not self.supported(version):
+            raise ProtocolError(f"firmware {version!r} is not one this definition knows; nothing was written")
+        if version != info.get("version"):
             raise ProtocolError("the radio's firmware version differs from the backup's; take a new backup")
         blocks = changed_blocks(base, image, 0x10, self.write_ranges, self.to_image)
         for addr in sorted({a - a % 0x40 for a in blocks}):
