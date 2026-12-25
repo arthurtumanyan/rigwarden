@@ -98,7 +98,7 @@ On a UV-5R with firmware before BFB291, voice prompts, tuning steps, squelch thr
 | FT-70D | channel 900 added (frequency and name) and cleared; the memory read back matched byte for byte | the other channel fields, settings, banks, skip search, PMS and home channels. They read sensibly from a real radio's memory |
 | UV-5R | nothing | everything |
 | UV-K5 | nothing | everything |
-| DM-1702 | firmware V02.02.022: channel 14 renamed and restored; the memory read back matched byte for byte | every other field of a channel, new channels, settings, VFOs, zones, contacts, group lists, scan list names and messages. They read sensibly from that radio's memory; how a channel names its transmit contact is unconfirmed |
+| DM-1702 | firmware V02.02.022: channel 14 renamed; a receive-only DMR channel, a zone, a contact, a group list and a message added; FM squelch, the second start-up line, a scan list name and the power of VFO1 changed. Each was kept over the radio's restart, nothing else in the codeplug area changed, and the first content was put back byte for byte. What the radio shows for them was not checked | shifts, tones, power and the other DMR fields of a channel, the other settings and VFO fields, clearing entries. How a channel names its transmit contact is unconfirmed |
 | D878UVII | nothing: on 2026-12-25 the radio confirmed a write and did not store it | everything |
 
 `tried_on_radio` in each definition holds this record, field by field, and `memory_radios` shows it with `not_tried_on_radio`, the kinds nobody has tried at all. A plan that writes any other field or setting carries a warning that names it, and the operator sees it above the code that confirms the write. It is not refused: take a fresh backup, write one small change first, and check the radio before going on.
@@ -121,7 +121,7 @@ The DM-1702 is checked, written and read back in the same way as the D878UVII, b
 | quansheng-uv-k5 | Quansheng UV-K5 (stock firmware) | quansheng-k5 | 1-200 | Turn the radio on before plugging in the cable |
 | baofeng-uv-5r | Baofeng UV-5R | baofeng-uv5r | 0-127 | Plug in the cable, then turn the radio on |
 | baofeng-uv-82 | Baofeng UV-82, UV-82C | baofeng-uv5r | 0-127 | As the UV-5R; a UV-82HP can be read but not written |
-| baofeng-dm1702 | Baofeng DM-1702 | baofeng-dm1702 | 1-372 | Channels are kept without gaps and can be added up to 84; channel 85 is left alone; read and a rename checked on V02.02.022 |
+| baofeng-dm1702 | Baofeng DM-1702 | baofeng-dm1702 | 1-372 | Channels are kept without gaps and can be added up to 84; channel 85 is left alone; tried on V02.02.022 |
 | yaesu-ft70d | Yaesu FT-70D | yaesu-clone | 1-900 | ADMS mode; the radio starts each transfer: BAND to send, MODE to receive |
 | anytone-d878uv2 | AnyTone AT-D878UVII | anytone | 1-4000 | FM channels in full; DMR channels edited, not created; zones and scan lists read, never written |
 
