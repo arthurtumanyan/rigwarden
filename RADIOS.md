@@ -32,6 +32,15 @@ Plug the radio directly into the computer. Through a USB hub the FT-70D was seen
 
 `radio` names a definition, `port` the cable's serial port, and `write` stays false until you want writes to that radio. `radio_dir` at the top level adds a folder of your own definitions; one with the same id as a built-in replaces it. Install pyserial with `pip install 'rigwarden[radio]'`.
 
+A UV-82 and a UV-82HP answer alike and differ in how they store power, so only a firmware version known to be a UV-82's is written. Some radios hide theirs and report `???????`. Check such a radio by hand: menu 2 (TXP) in frequency mode offers HIGH and LOW on a UV-82, and HIGH, MID and LOW on a UV-82HP. For a UV-82, add `"firmware"` to the rig's `memory` block with the version exactly as `memory_backup` shows it:
+
+```json
+{"id": "uv82", "name": "UV-82",
+ "memory": {"radio": "baofeng-uv-82", "port": "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0", "write": false, "firmware": "???????"}}
+```
+
+It vouches for that one radio. Another radio on the same cable needs its own check and its own rig entry.
+
 ## What stops a write
 
 1. `memory.write` is false for the rig.
@@ -39,7 +48,7 @@ Plug the radio directly into the computer. Through a USB hub the FT-70D was seen
 3. The plan was not made from the rig's latest backup.
 4. The operator does not type the code shown with the changes. The client asks through MCP elicitation; a client that cannot ask gets an error, and nothing is written. A wrong code or a decline discards the plan.
 
-The protocols add their own checks. Where single blocks can be read (UV-K5, UV-5R, D878UVII), only changed blocks are written, each is read first and must still match the backup, and bytes outside the writable area (settings, calibration) are never sent. The UV-K5 and the D878UVII are read back after writing. The FT-70D takes a whole image, so its marker and checksum must be right.
+The protocols add their own checks. Where single blocks can be read (UV-K5, UV-5R, UV-82, D878UVII), only changed blocks are written, each is read first and must still match the backup, and bytes outside the writable area (settings, calibration) are never sent. The UV-K5 and the D878UVII are read back after writing. The UV-K5 and the UV-82 are written only when their firmware version is one the definition knows, or for the UV-82 one the operator vouched for in `memory.firmware`. The FT-70D takes a whole image, so its marker and checksum must be right.
 
 ## Radios
 
@@ -47,6 +56,7 @@ The protocols add their own checks. Where single blocks can be read (UV-K5, UV-5
 | --- | --- | --- | --- | --- |
 | quansheng-uv-k5 | Quansheng UV-K5 (stock firmware) | quansheng-k5 | 1-200 | Turn the radio on before plugging in the cable |
 | baofeng-uv-5r | Baofeng UV-5R | baofeng-uv5r | 0-127 | Plug in the cable, then turn the radio on |
+| baofeng-uv-82 | Baofeng UV-82, UV-82C | baofeng-uv5r | 0-127 | As the UV-5R; a UV-82HP can be read but not written |
 | yaesu-ft70d | Yaesu FT-70D | yaesu-clone | 1-900 | ADMS mode; the radio starts each transfer: BAND to send, MODE to receive |
 | anytone-d878uv2 | AnyTone AT-D878UVII | anytone | 1-4000 | FM channels in full; DMR channels renamed and retuned only; zones and scan lists read, never written |
 
@@ -93,5 +103,7 @@ A definition is JSON with `"format": "rigwarden-radio/1"`. Offsets are bytes in 
   - `empty_when`: conditions (`bits` equals, `raw` bytes in a hex list, `num` in a list or equal to the channel index); any one means the slot is unused
   - `create`, `clear`: operations (`fill` a table entry, set `bits`) for a new channel and for clearing one
   - `refuse_clear_if`: conditions with a `reason`, including `references` (slots pointing at channels, as banks, zones and scan lists hold; `groups` and `group_stride` for many lists)
+
+The `baofeng-uv5r` protocol takes `idents` (identification magics, tried in order), `write_ranges` and optional `firmware_markers`: when given, only a radio whose firmware version contains one of them is written. Use it where a model with another channel layout answers to the same magic.
 
 The `anytone` protocol takes `models` (as the radio identifies itself) and `segments`: each part of the radio's memory kept in the image, a plain block (`size`) or `count` items of `item_size` bytes (`per_bank` of them `bank_stride` apart), with `enabled_by` naming the bitmap segment that says which items exist, and `writable` for the segments a write may change.

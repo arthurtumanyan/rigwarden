@@ -86,7 +86,14 @@ class Programmer:
                 raise DefinitionError(f"rig {rig_id}: no radio definition {link.radio!r}; "
                                       f"known: {', '.join(sorted(definitions))}")
             definition = definitions[link.radio]
-            protocol_for(definition.protocol, definition.image_size)
+            if link.firmware and "firmware_markers" not in definition.protocol:
+                raise DefinitionError(f"rig {rig_id}: memory.firmware has no use with {link.radio}, whose "
+                                      "definition has no firmware_markers")
+            self._protocol(link, definition)
+
+    def _protocol(self, link, definition: RadioDefinition):
+        params = {**definition.protocol, "checked_firmware": link.firmware}
+        return protocol_for(params, definition.image_size, self.sleep)
 
     def _link(self, rig_id: str):
         try:
@@ -115,7 +122,7 @@ class Programmer:
     def backup(self, rig_id: str) -> dict:
         link = self._link(rig_id)
         definition = self.definitions[link.radio]
-        protocol = protocol_for(definition.protocol, definition.image_size, self.sleep)
+        protocol = self._protocol(link, definition)
         with self._radio_lock:
             port = self.open_port(link.port, protocol.baud, protocol.timeout)
             try:
@@ -269,7 +276,7 @@ class Programmer:
         definition = self.definitions[plan.radio]
         base, base_meta, _ = self._image(plan.base)
         image, _, _ = self._image(plan.image)
-        protocol = protocol_for(definition.protocol, definition.image_size, self.sleep)
+        protocol = self._protocol(link, definition)
         self.discard(plan)
         with self._radio_lock:
             port = self.open_port(link.port, protocol.baud, protocol.timeout)

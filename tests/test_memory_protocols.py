@@ -7,7 +7,7 @@ from rigwarden.memory.channel import Channel
 from rigwarden.memory.protocols import ProtocolError, QuanshengK5, protocol_for
 from rigwarden.memory.store import strip_chirp_metadata
 from tests.radio_fakes import FakeFt70, FakeK5, FakePort, FakeUv5r
-from tests.test_memory_definitions import FT70, K5, UV5R, blank
+from tests.test_memory_definitions import FT70, K5, UV5R, UV82, blank
 
 
 
@@ -72,11 +72,12 @@ def test_k5_bootloader_mode_is_refused():
 
 IDENT = bytes.fromhex("aa367404000520dd")
 MAGIC_291 = bytes.fromhex("50bbff20120725")
+MAGIC_UV82 = bytes.fromhex("50bbff20130105")
 
 
-def uv5r_memory():
+def uv5r_memory(version=b"HN5RV01BFB297"):
     memory = bytearray(b"\xff" * 0x2000)
-    memory[0x1EC0 + 48:0x1EC0 + 62] = b"HN5RV01BFB297\x00"
+    memory[0x1EC0 + 48:0x1EC0 + 62] = version.ljust(14, b"\x00")
     return memory
 
 
@@ -126,6 +127,56 @@ def test_uv5r_refuses_another_radio_or_a_changed_one():
     with pytest.raises(ProtocolError, match="no longer matches"):
         proto.upload(radio, base.image, bytes(edited), base.info)
     assert radio.writes == []
+
+
+@pytest.mark.parametrize("definition, magic, version", [
+    (UV5R, MAGIC_291, b"HN5RV01BFB297"), (UV82, MAGIC_UV82, b"N822413")])
+@pytest.mark.parametrize("refused", [0x0010, 0x1010, 0x1020])
+def test_baofeng_reports_the_block_the_radio_refused(definition, magic, version, refused):
+    radio = FakeUv5r(bytes(uv5r_memory(version)), magic, IDENT, refuse={refused})
+    proto = protocol_for(definition.protocol, definition.image_size, NO_SLEEP)
+    got = proto.download(radio)
+    edited = bytearray(got.image)
+    for number in (1, 2):                       # blocks 0x0010, 0x0020, 0x1010, 0x1020, in that order
+        definition.apply(edited, number, Channel(number, 145_500_000, "NEW", power="Low"))
+    radio.power_cycle()
+    with pytest.raises(ProtocolError, match=f"refused the block at {refused:#06x}"):
+        proto.upload(radio, got.image, bytes(edited), got.info)
+    assert radio.writes == [addr for addr in (0x0010, 0x0020, 0x1010, 0x1020) if addr < refused]
+
+
+def test_uv82_download_and_write():
+    radio = FakeUv5r(bytes(uv5r_memory(b"N822413")), MAGIC_UV82, IDENT)
+    proto = protocol_for(UV82.protocol, UV82.image_size, NO_SLEEP)
+    got = proto.download(radio)
+    assert got.info == {"ident": IDENT.hex(), "version": "N822413", "firmware_supported": True}
+    edited = bytearray(got.image)
+    UV82.apply(edited, 0, Channel(0, 145_500_000, "Home", power="High"))
+    radio.power_cycle()
+    assert proto.upload(radio, got.image, bytes(edited), got.info) == {"blocks_written": 2, "verified": False}
+    assert sorted(radio.writes) == [0x0000, 0x1000]
+    assert radio.memory[0x1000:0x1007] == b"Home\xff\xff\xff"
+
+
+@pytest.mark.parametrize("version", [b"N82-3", b"N823", b"HN5RV01", b""])
+def test_uv82_reads_but_never_writes_another_model_with_the_same_magic(version):
+    radio = FakeUv5r(bytes(uv5r_memory(version)), MAGIC_UV82, IDENT)
+    proto = protocol_for(UV82.protocol, UV82.image_size, NO_SLEEP)
+    got = proto.download(radio)
+    assert got.info["firmware_supported"] is False
+    edited = bytearray(got.image)
+    UV82.apply(edited, 0, Channel(0, 145_500_000, power="Low"))
+    radio.power_cycle()
+    with pytest.raises(ProtocolError, match="not one this definition knows"):
+        proto.upload(radio, got.image, bytes(edited), got.info)
+    assert radio.writes == []
+
+
+def test_uv82_and_uv5r_do_not_answer_to_each_other():
+    for definition, magic in ((UV82, MAGIC_291), (UV5R, MAGIC_UV82)):
+        with pytest.raises(ProtocolError, match="not identified"):
+            protocol_for(definition.protocol, definition.image_size, NO_SLEEP).download(
+                FakeUv5r(bytes(uv5r_memory()), magic, IDENT))
 
 
 def test_uv5r_no_radio():

@@ -14,6 +14,7 @@ from rigwarden.memory.protocols import protocol_for
 
 DEFS = load_definitions((BUILTIN_DIR,))
 K5, UV5R, FT70 = DEFS["quansheng-uv-k5"], DEFS["baofeng-uv-5r"], DEFS["yaesu-ft70d"]
+UV82 = DEFS["baofeng-uv-82"]
 
 
 def blank(definition):
@@ -39,7 +40,7 @@ def record(definition, image, number, size=16):
 
 
 def test_builtin_definitions_load_with_their_protocols():
-    assert set(DEFS) >= {"quansheng-uv-k5", "baofeng-uv-5r", "yaesu-ft70d"}
+    assert set(DEFS) >= {"quansheng-uv-k5", "baofeng-uv-5r", "baofeng-uv-82", "yaesu-ft70d"}
     for definition in DEFS.values():
         protocol_for(definition.protocol, definition.image_size)
         summary = definition.summary()
@@ -55,6 +56,16 @@ def test_uv5r_record_bytes():
     assert image[name + 7:name + 16] == b"\xff" * 9       # bytes after the name are left alone
     ch = UV5R.decode(image, 5)
     assert (ch.name, ch.duplex, ch.offset_hz, ch.tx_hz(), ch.tx_tone) == ("RPT1", "-", 600_000, 145_920_000, "100.0")
+
+
+def test_uv82_record_matches_the_uv5r_but_names_keep_their_case():
+    images = {}
+    for definition in (UV5R, UV82):
+        image = images[definition.id] = blank(definition)
+        definition.apply(image, 127, Channel(127, 446_006_250, "Pmr1", "", 0, "NFM", "D023N", "88.5", "Low", True))
+    assert record(UV82, images["baofeng-uv-82"], 127) == record(UV5R, images["baofeng-uv-5r"], 127)
+    assert UV82.decode(images["baofeng-uv-82"], 127).name == "Pmr1"
+    assert UV5R.decode(images["baofeng-uv-5r"], 127).name == "PMR1"
 
 
 def test_uv5r_dcs_codes_and_tx_off():
@@ -138,7 +149,7 @@ def test_radio_limits_are_reported():
 
 
 def test_roundtrip_of_programmed_images():
-    for definition in (K5, UV5R, FT70, DEFS["anytone-d878uv2"]):
+    for definition in (K5, UV5R, UV82, FT70, DEFS["anytone-d878uv2"]):
         image = blank(definition)
         first = definition.first
         definition.apply(image, first, Channel(first, 145_500_000, "ONE", "+", 600_000, "FM", "88.5", "",

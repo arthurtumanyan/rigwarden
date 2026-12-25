@@ -1,0 +1,214 @@
+{
+ "format": "rigwarden-radio/1",
+ "id": "baofeng-uv-82",
+ "vendor": "Baofeng",
+ "model": "UV-82",
+ "notes": [
+  "Channels 0-127. Settings, DTMF codes and the auxiliary block (band limits, squelch thresholds) are never written.",
+  "Same memory map as the UV-5R; the identification, the name characters (lower case too) and the top of the UHF range differ.",
+  "The UV-82HP answers to the same identification but stores three power levels differently. A radio whose firmware version is not a UV-82's can be read, never written.",
+  "Some radios hide the version (it reads ???????). If menu 2 (TXP) offers HIGH and LOW only, with no MID, it is a UV-82: set memory.firmware for that rig.",
+  "Turn the radio on with the cable already plugged in and the volume up."
+ ],
+ "sources": [
+  "CHIRP driver chirp/drivers/uv5r.py (read for the protocol and memory map; no code copied)",
+  "Output power: Baofeng UV-82 operating manual, technical specifications (4 W / 1 W)"
+ ],
+ "chirp": {
+  "vendor": "Baofeng",
+  "model": "UV-82",
+  "rclass": "BaofengUV82Radio"
+ },
+ "protocol": {
+  "name": "baofeng-uv5r",
+  "baud": 9600,
+  "idents": [
+   "50bbff20130105"
+  ],
+  "firmware_markers": [
+   "B82S",
+   "US2S2",
+   "BF82",
+   "N822",
+   "N82-2"
+  ],
+  "write_ranges": [
+   [
+    0,
+    3312
+   ],
+   [
+    3328,
+    3568
+   ],
+   [
+    3584,
+    6144
+   ]
+  ]
+ },
+ "image": {
+  "size": 6472
+ },
+ "rx_ranges_hz": [
+  [
+   130000000,
+   176000000
+  ],
+  [
+   400000000,
+   521000000
+  ]
+ ],
+ "tx_ranges_hz": [
+  [
+   130000000,
+   176000000
+  ],
+  [
+   400000000,
+   521000000
+  ]
+ ],
+ "channels": {
+  "first": 0,
+  "count": 128,
+  "tables": {
+   "record": {
+    "offset": 8,
+    "stride": 16
+   },
+   "name": {
+    "offset": 4104,
+    "stride": 16
+   }
+  },
+  "empty_when": [
+   {
+    "raw": {
+     "at": 0,
+     "size": 1
+    },
+    "in": [
+     "ff"
+    ]
+   }
+  ],
+  "create": [
+   {
+    "fill": 0,
+    "table": "record",
+    "size": 16
+   }
+  ],
+  "clear": [
+   {
+    "fill": 255,
+    "table": "record",
+    "size": 16
+   },
+   {
+    "fill": 255,
+    "table": "name",
+    "size": 16
+   }
+  ],
+  "freq": {
+   "at": 0,
+   "size": 4,
+   "type": "bcd",
+   "endian": "little",
+   "unit_hz": 10
+  },
+  "tx": {
+   "scheme": "absolute",
+   "split_above_hz": 70000000,
+   "freq": {
+    "at": 4,
+    "size": 4,
+    "type": "bcd",
+    "endian": "little",
+    "unit_hz": 10
+   }
+  },
+  "mode": {
+   "fields": {
+    "wide": {
+     "byte": 15,
+     "shift": 6
+    }
+   },
+   "values": {
+    "FM": {
+     "wide": 1
+    },
+    "NFM": {
+     "wide": 0
+    }
+   }
+  },
+  "tones": {
+   "scheme": "code16",
+   "dcs": "standard+645",
+   "ctcss_min": 600,
+   "reversed_add": 105,
+   "none": [
+    0,
+    65535
+   ],
+   "tx": {
+    "at": 10,
+    "size": 2,
+    "endian": "little"
+   },
+   "rx": {
+    "at": 8,
+    "size": 2,
+    "endian": "little"
+   }
+  },
+  "name": {
+   "table": "name",
+   "at": 0,
+   "length": 7,
+   "pad": 255,
+   "charset": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~",
+   "upper": false
+  },
+  "power": {
+   "bits": {
+    "byte": 14,
+    "shift": 0,
+    "width": 2
+   },
+   "levels": [
+    {
+     "name": "High",
+     "watts": 4.0,
+     "value": 0
+    },
+    {
+     "name": "Low",
+     "watts": 1.0,
+     "value": 1
+    }
+   ]
+  },
+  "skip": {
+   "fields": {
+    "scan": {
+     "byte": 15,
+     "shift": 2
+    }
+   },
+   "values": {
+    "skip": {
+     "scan": 0
+    },
+    "scan": {
+     "scan": 1
+    }
+   }
+  }
+ }
+}

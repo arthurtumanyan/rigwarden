@@ -23,10 +23,12 @@ class ConfigError(ValueError):
 
 @dataclass(frozen=True)
 class MemoryLink:
-    """A programming cable: the radio definition, the serial port, and whether writes are allowed."""
+    """A programming cable: the radio definition, the serial port, whether writes are allowed,
+    and the firmware version of a radio whose model the operator checked by hand."""
     radio: str
     port: str
     write: bool
+    firmware: str = ""
 
 
 @dataclass(frozen=True)
@@ -191,4 +193,7 @@ def _memory_link(rig_id: str, raw) -> MemoryLink | None:
         raise ConfigError(f"rig {rig_id}: memory.port must be the programming cable's serial port")
     if not isinstance(write, bool):
         raise ConfigError(f"rig {rig_id}: memory.write must be true or false")
-    return MemoryLink(radio, port, write)
+    firmware = raw.get("firmware", "")
+    if not isinstance(firmware, str) or firmware != firmware.strip():
+        raise ConfigError(f"rig {rig_id}: memory.firmware must be the version text memory_backup shows")
+    return MemoryLink(radio, port, write, firmware)
