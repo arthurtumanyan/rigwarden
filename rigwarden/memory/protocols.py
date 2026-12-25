@@ -97,6 +97,7 @@ class QuanshengK5(CloneProtocol):
     random_access = True
     default_baud = 38400
     timeout = 0.5
+    READ_TRIES = 6
     _XOR = bytes([22, 108, 20, 230, 46, 145, 13, 64, 33, 53, 213, 64, 19, 3, 233, 128])
     _SESSION = bytes.fromhex("6a395764")
 
@@ -152,11 +153,28 @@ class QuanshengK5(CloneProtocol):
     def supported(self, firmware: str) -> bool:
         return firmware.startswith(self.prefixes)
 
-    def read_block(self, port, addr: int, size: int) -> bytes:
+    def _ask_block(self, port, addr: int, size: int) -> bytes:
         reply = self._command(port, b"\x1b\x05\x08\x00" + struct.pack("<HBB", addr, size, 0) + self._SESSION)
         if reply[:2] != b"\x1c\x05" or struct.unpack("<H", reply[4:6])[0] != addr or len(reply) - 8 != size:
             raise ProtocolError(f"bad answer to the read of {addr:#06x}")
         return reply[8:]
+
+    def read_block(self, port, addr: int, size: int) -> bytes:
+        """Ask for a block until two answers agree: the radio sends ff ff in place of a checksum."""
+        answers = set()
+        problem = f"the answers to the read of {addr:#06x} keep changing"
+        for _ in range(self.READ_TRIES):
+            try:
+                answer = self._ask_block(port, addr, size)
+            except ProtocolError as exc:
+                problem = str(exc)
+                while port.read(256):   # the rest of a damaged answer
+                    pass
+                continue
+            if answer in answers:
+                return answer
+            answers.add(answer)
+        raise ProtocolError(f"{problem}; check the cable and its plug")
 
     def write_block(self, port, addr: int, data: bytes) -> None:
         cmd = b"\x1d\x05" + struct.pack("<BBHBB", len(data) + 8, 0, addr, len(data), 1) + self._SESSION + data
