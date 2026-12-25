@@ -3,6 +3,10 @@
  "id": "baofeng-uv-10r",
  "vendor": "Baofeng",
  "model": "UV-10R",
+ "tried_on_radio": {
+  "channels": "2026-12-25, firmware HN5RV011: channel 127 added, receive only at Mid power, and the old memory put back; every read-back matched byte for byte, the radio's screen was not checked",
+  "settings": "2026-12-25, firmware HN5RV011: squelch changed from 3 to 2 and put back; every read-back matched byte for byte, the effect on the radio was not checked"
+ },
  "notes": [
   "For the version with three power levels: menu 2 (TXP) offers HIGH, MID and LOW. The UV-10R is also sold with HIGH and LOW only, where the value for Mid means Low.",
   "A firmware version such as HN5RV011 does not tell the two apart, so check menu 2 and set memory.firmware for that rig. Without it the radio can be read, never written.",

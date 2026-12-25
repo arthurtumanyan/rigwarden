@@ -95,6 +95,7 @@ On a UV-5R with firmware before BFB291, voice prompts, tuning steps, squelch thr
 | Radio | Written to a real radio | Only tried on a simulated radio |
 | --- | --- | --- |
 | UV-82 | channel 127 added and cleared; squelch and the first power-on line changed and restored; every read-back matched byte for byte. Whether the radio then behaved accordingly was not checked | the other settings, among them VFO tones |
+| UV-10R | firmware HN5RV011: channel 127 added, receive only at Mid power, and squelch changed; the old memory put back. Every read-back matched byte for byte. The radio's screen and its behaviour were not checked | channels at High or Low power or that transmit, tones, the other settings, among them VFO tones |
 | FT-70D | channel 900 added and cleared; the memory read back matched byte for byte | settings, banks, skip search, PMS and home channels. They read sensibly from a real radio's memory |
 | UV-5R | nothing | everything |
 | UV-K5 | nothing | everything |
