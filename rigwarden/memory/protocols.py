@@ -510,16 +510,24 @@ class Segment:
 
 class Anytone(CloneProtocol):
     """AnyTone DMR radios (AT-D878UV family): program mode, then 16-byte reads and writes
-    anywhere in a large, sparse memory."""
+    anywhere in a large, sparse memory.
+
+    The radio stores what it was sent when END restarts it, and drops it if a block is read
+    after the first write, so a write can only be checked in the next transfer. It replaces
+    a bank as a whole: what was not sent again is erased. The last block of a bank holds a
+    mark of its own."""
 
     name = "anytone"
     random_access = True
     default_baud = 115200
+    settle = 110.0   # END restarts the radio; the port of a D878UVII was back after 18 to 100 s
     BLOCK = 16
+    BANK = 0x20000
 
     def __init__(self, params: dict, image_size: int, sleep=time.sleep):
         super().__init__(params, image_size, sleep)
         self.models = tuple(params["models"])
+        self.write_versions = {*params["write_versions"], params.get("checked_firmware", "")}
         self.segments = [Segment(**raw) for raw in params["segments"]]
         names = {seg.name: seg for seg in self.segments}
         for seg in self.segments:
@@ -602,31 +610,31 @@ class Anytone(CloneProtocol):
             if seg is None or not seg.writable:
                 raise ProtocolError(f"the edit changes image offset {off:#08x}, outside the writable "
                                     "segments; nothing was written")
-        # Entries before the flags that bring them into use, should the transfer break off.
-        changed.sort(key=lambda off: not self._segment_of(off).enabled_by)
+        address = {off: self._segment_of(off).radio_address(off) for off in read_in_base.union(changed)}
+        banks = sorted({address[off] // self.BANK * self.BANK for off in changed})
         found = self._enter(port)
         try:
+            if found["version"] not in self.write_versions:
+                raise ProtocolError(f"writing to version {found['version']} of this radio has not been proven; "
+                                    "nothing was written (RADIOS.md, memory.firmware, says how to allow it)")
             backup = {key: info.get(key) for key in found}
             if found != backup:
                 raise ProtocolError(f"the radio reports {found} but the backup came from {backup}; "
                                     "take a new backup")
-            for off in changed:
-                if off in read_in_base:
-                    seg = self._segment_of(off)
-                    if self.read_block(port, seg.radio_address(off)) != base[off:off + self.BLOCK]:
-                        raise ProtocolError(f"the radio's memory at {seg.radio_address(off):#010x} no longer "
-                                            "matches the backup; take a new backup; nothing was written")
-            for off in changed:
-                self.write_block(port, self._segment_of(off).radio_address(off), image[off:off + self.BLOCK])
-            mismatched = [off for off in changed
-                          if self.read_block(port, self._segment_of(off).radio_address(off))
-                          != image[off:off + self.BLOCK]]
+            held = {addr: self.read_block(port, addr) for bank in banks
+                    for addr in range(bank, bank + self.BANK - self.BLOCK, self.BLOCK)}
+            for off in read_in_base:
+                before = base[off:off + self.BLOCK]
+                if held.get(address[off], before) != before:
+                    raise ProtocolError(f"the radio's memory at {address[off]:#010x} no longer "
+                                        "matches the backup; take a new backup; nothing was written")
+            sent = {addr: data for addr, data in held.items() if data != b"\xff" * self.BLOCK}
+            sent |= {address[off]: image[off:off + self.BLOCK] for off in changed}
+            for addr in sorted(sent):
+                self.write_block(port, addr, sent[addr])
         finally:
             self._leave(port)
-        if mismatched:
-            raise ProtocolError("read-back differs after writing at "
-                                + ", ".join(f"{self._segment_of(o).radio_address(o):#010x}" for o in mismatched))
-        return {"blocks_written": len(changed), "verified": True}
+        return {"blocks_written": len(sent), "verified": False}
 
 
 class BaofengDm1702(CloneProtocol):

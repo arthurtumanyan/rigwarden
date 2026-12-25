@@ -95,9 +95,9 @@ class Programmer:
                 raise DefinitionError(f"rig {rig_id}: no radio definition {link.radio!r}; "
                                       f"known: {', '.join(sorted(definitions))}")
             definition = definitions[link.radio]
-            if link.firmware and "firmware_markers" not in definition.protocol:
+            if link.firmware and not {"firmware_markers", "write_versions"} & definition.protocol.keys():
                 raise DefinitionError(f"rig {rig_id}: memory.firmware has no use with {link.radio}, whose "
-                                      "definition has no firmware_markers")
+                                      "definition has no firmware_markers or write_versions")
             self._protocol(link, definition)
 
     def _protocol(self, link, definition: RadioDefinition):

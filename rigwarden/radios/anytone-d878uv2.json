@@ -5,9 +5,9 @@
  "model": "AT-D878UVII",
  "notes": [
   "Channels 1-4000, both VFOs, the menu settings and 21 lists: zones, scan lists, contacts, group lists, radio IDs, roaming, messages, APRS, hot keys, FM broadcast and signalling codes.",
-  "Written from the documented layout and checked against a capture of the maker's own software writing a D878UV; no D878UVII has been read or written yet. Check a backup against the radio before the first write.",
+  "Written from the documented layout and checked against a capture of the maker's own software writing a D878UV; a D878UVII was read four times with the same result, and its channels, zone, contact and menu sit where described. A write has not been proven on one yet and is refused unless memory.firmware names the radio's version.",
   "Not read at all: encryption keys, the call sign database, pictures, and the block with the frequency range, serial number and test mode.",
-  "The radio restarts when a transfer ends.",
+  "The radio restarts when a transfer ends, and stores a write only then.",
   "CHIRP has no driver for this radio, so exported .img files are for rigwarden only; CSV export works."
  ],
  "sources": [
@@ -19,6 +19,7 @@
   "name": "anytone",
   "baud": 115200,
   "models": ["D878UV2"],
+  "write_versions": [],
   "segments": [
    {"name": "channel_bitmap", "image": 0, "radio": 38540544, "size": 512, "writable": true},
    {"name": "zone_bitmap", "image": 512, "radio": 38540032, "size": 32, "writable": true},

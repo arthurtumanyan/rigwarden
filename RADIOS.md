@@ -17,7 +17,7 @@ Handhelds without CAT usually have a programming cable that reads and writes the
 | memory_diff | Channel, setting and list differences between two images |
 | memory_export | An image as a CHIRP .img file on the host, or as CHIRP CSV text |
 
-A normal session: `memory_backup`, `memory_channels`, `memory_plan`, `memory_write`, then `memory_verify` with the written image. Radios that do not confirm the data they receive (the FT-70D) report `verified: false` from `memory_write`; only `memory_verify` shows what they hold.
+A normal session: `memory_backup`, `memory_channels`, `memory_plan`, `memory_write`, then `memory_verify` with the written image. Radios that do not confirm the data they receive (the FT-70D) or store it only when they restart (the D878UVII) report `verified: false` from `memory_write`; only `memory_verify` shows what they hold. A D878UVII restarts after each transfer and was back after 18 to 100 s; the next one waits 110 s.
 
 A UV-82 did not answer a read that began right after another one, so on the UV-5R and UV-82 rigwarden leaves 5 seconds between two transfers. `memory_verify` straight after `memory_write` takes that much longer.
 
@@ -85,7 +85,7 @@ What each image holds:
 
 On a UV-5R with firmware before BFB291, voice prompts, tuning steps, squelch thresholds and band limits are stored differently and are left out.
 
-What has been tried on a radio so far: channel writes on the UV-82 and the FT-70D. On the UV-82 two settings, the squelch level and the first power-on line, were also written, read back exactly and restored to the first backup byte for byte; whether the radio then behaved accordingly was not checked. The FT-70D settings were also read from a real radio's image, where the values, the spare copies and their sums agree. Settings writes on every other radio, and everything on the UV-5R, UV-K5 and D878UVII, have only been tried on a simulated radio. So have the banks, the special channels and the VFO tones; the home channels were also read from a real FT-70D's image and hold the frequencies one expects there, in ascending order.
+What has been tried on a radio so far: channel writes on the UV-82 and the FT-70D. On the UV-82 two settings, the squelch level and the first power-on line, were also written, read back exactly and restored to the first backup byte for byte; whether the radio then behaved accordingly was not checked. The FT-70D settings were also read from a real radio's image, where the values, the spare copies and their sums agree. A D878UVII was read, always with the same result; its channels, zone, contact, contact tables and menu sit where described, and test writes outside rigwarden showed how it stores them. rigwarden's own write to it, settings writes on every other radio, and everything on the UV-5R and UV-K5 have only been tried on a simulated radio. So have the banks, the special channels and the VFO tones; the home channels were also read from a real FT-70D's image and hold the frequencies one expects there, in ascending order.
 
 ## What stops a write
 
@@ -94,9 +94,11 @@ What has been tried on a radio so far: channel writes on the UV-82 and the FT-70
 3. The plan was not made from the rig's latest backup.
 4. The operator does not type the code shown with the changes. The client asks through MCP elicitation; a client that cannot ask gets an error, and nothing is written. A wrong code or a decline discards the plan.
 
-The protocols add their own checks. Where single blocks can be read (UV-K5, UV-5R, UV-82, D878UVII), only changed blocks are written, each is read first and must still match the backup, and bytes outside the writable area (calibration, transmit limits) are never sent. The UV-K5 and the D878UVII are read back after writing. The UV-K5 and the UV-82 are written only when their firmware version is one the definition knows, or for the UV-82 one the operator vouched for in `memory.firmware`. The FT-70D takes a whole image, so its marker and checksums must be right.
+The protocols add their own checks. Where single blocks can be read (UV-K5, UV-5R, UV-82, D878UVII), only what the change needs is written, it is read first and must still match the backup, and bytes outside the writable area (calibration, transmit limits) are never sent. The UV-K5 is read back after writing. The UV-K5 and the UV-82 are written only when their firmware version is one the definition knows, or for the UV-82 one the operator vouched for in `memory.firmware`. The FT-70D takes a whole image, so its marker and checksums must be right.
 
-The DM-1702 is checked, written and read back in the same way as the D878UVII, but in whole 4 KB blocks, and only with V02 or L02 firmware: a write to a radio with L05 firmware is reported to have damaged it.
+The D878UVII stores what it was sent only when it restarts, and drops it when a block is read after the first write. It replaces a bank of its memory (128 KB) as a whole: what was not sent again is erased. So rigwarden reads each bank that a change touches, sends it back complete, parts it does not know included, and leaves the check to `memory_verify`. This write has not been proven on a radio yet, so it is refused unless `memory.firmware` holds the version that `memory_backup` shows (`V100` so far). Before that, take a copy of the radio with AnyTone's own software as well.
+
+The DM-1702 is checked, written and read back block by block as well, but in whole 4 KB blocks, and only with V02 or L02 firmware: a write to a radio with L05 firmware is reported to have damaged it.
 
 ## Radios
 
@@ -107,7 +109,7 @@ The DM-1702 is checked, written and read back in the same way as the D878UVII, b
 | baofeng-uv-82 | Baofeng UV-82, UV-82C | baofeng-uv5r | 0-127 | As the UV-5R; a UV-82HP can be read but not written |
 | baofeng-dm1702 | Baofeng DM-1702 | baofeng-dm1702 | 1-372 | Existing channels only: FM in full, DMR renamed and retuned; channel 85 is left alone; not checked on a radio yet |
 | yaesu-ft70d | Yaesu FT-70D | yaesu-clone | 1-900 | ADMS mode; the radio starts each transfer: BAND to send, MODE to receive |
-| anytone-d878uv2 | AnyTone AT-D878UVII | anytone | 1-4000 | Channels, lists and settings; a new DMR channel must name its contact, ID, colour code and time slot. The radio restarts when a transfer ends. Not checked on a radio yet |
+| anytone-d878uv2 | AnyTone AT-D878UVII | anytone | 1-4000 | Channels, lists and settings; a new DMR channel must name its contact, ID, colour code and time slot. The radio restarts when a transfer ends. Reads checked on a radio; writes refused until proven on one |
 
 Each definition lists its notes and sources (`memory_radios`).
 
@@ -187,6 +189,6 @@ Declare only what is documented or what you have checked on the radio: back the 
 
 The `baofeng-uv5r` protocol takes `idents` (identification magics, tried in order), `write_ranges` and optional `firmware_markers`: when given, only a radio whose firmware version contains one of them is written. Use it where a model with another channel layout answers to the same magic.
 
-The `anytone` protocol takes `models` (as the radio identifies itself) and `segments`: each part of the radio's memory kept in the image, a plain block (`size`) or `count` items of `item_size` bytes (`item_step` apart in the radio unless that is their size, `per_bank` of them to a bank, banks `bank_stride` apart), and `writable` for the segments a write may change. `enabled_by` names the segment that says which entries are in use: a bitmap, or with `flag_bits` 8 a byte for each, where `flag_value` (default 1) means in use; an item holds `entries` of them (default 1). With `packed` the items are a table without gaps, as long as the number of entries in use and one more. Entries are written before the flags that bring them into use.
+The `anytone` protocol takes `models` (as the radio identifies itself) and `segments`: each part of the radio's memory kept in the image, a plain block (`size`) or `count` items of `item_size` bytes (`item_step` apart in the radio unless that is their size, `per_bank` of them to a bank, banks `bank_stride` apart), and `writable` for the segments a write may change. `enabled_by` names the segment that says which entries are in use: a bitmap, or with `flag_bits` 8 a byte for each, where `flag_value` (default 1) means in use; an item holds `entries` of them (default 1). With `packed` the items are a table without gaps, as long as the number of entries in use and one more. `write_versions` lists the versions, as the radio identifies itself, that writing has been proven on; any other is written only when `memory.firmware` names it.
 
 The `baofeng-dm1702` protocol takes `blocks`: the IDs of the radio's 4 KB codeplug blocks in image order, null where the image has none (the radio keeps a block at any address and its ID in the block's last byte); `writable`: the IDs a write may change; and `write_firmware`: the beginnings of the firmware versions it may write to.
