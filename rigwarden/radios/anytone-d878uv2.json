@@ -3,9 +3,23 @@
  "id": "anytone-d878uv2",
  "vendor": "AnyTone",
  "model": "AT-D878UVII",
+ "tried_on_radio": {
+  "channels": {
+   "fields": ["name"],
+   "result": "2026-12-26, version V100: channel 1 renamed and put back; full reads of every bank that can be written showed this change and no other, the radio's screen was not checked"
+  },
+  "settings": {
+   "fields": ["squelch_a"],
+   "result": "2026-12-26, version V100: squelch A changed from 1 to 2 and put back; checked by the same full reads, the effect on the radio was not checked"
+  },
+  "contacts": {
+   "fields": ["name", "call", "dmr_id", "clear"],
+   "result": "2026-12-26, version V100: contact 2 added as a private call and cleared; checked by the same full reads, the radio's screen was not checked"
+  }
+ },
  "notes": [
   "Channels 1-4000, both VFOs, the menu settings and 21 lists: zones, scan lists, contacts, group lists, radio IDs, roaming, messages, APRS, hot keys, FM broadcast and signalling codes.",
-  "Written from the documented layout and checked against a capture of the maker's own software writing a D878UV; a D878UVII was read four times with the same result, and its channels, zone, contact and menu sit where described. A write has not been proven on one yet and is refused unless memory.firmware names the radio's version.",
+  "Written from the documented layout and checked against a capture of the maker's own software writing a D878UV; a D878UVII (version V100) was read many times with the same result, and its channels, zone, contact and menu sit where described. A channel name, a contact and a setting were written to it and put back, and nothing else changed.",
   "Not read at all: encryption keys, the call sign database, pictures, and the block with the frequency range, serial number and test mode.",
   "The radio restarts when a transfer ends, and stores a write only then.",
   "CHIRP has no driver for this radio, so exported .img files are for rigwarden only; CSV export works."
@@ -19,7 +33,7 @@
   "name": "anytone",
   "baud": 115200,
   "models": ["D878UV2"],
-  "write_versions": [],
+  "write_versions": ["V100"],
   "segments": [
    {"name": "channel_bitmap", "image": 0, "radio": 38540544, "size": 512, "writable": true},
    {"name": "zone_bitmap", "image": 512, "radio": 38540032, "size": 32, "writable": true},

@@ -102,7 +102,7 @@ On a UV-5R with firmware before BFB291, voice prompts, tuning steps, squelch thr
 | UV-5R | nothing | everything |
 | UV-K5, UV-K6 | nothing: a UV-K6 with firmware 2.01.36 was read, and its channels, VFOs and settings fit the definition | everything |
 | DM-1702 | firmware V02.02.022: channel 14 renamed and restored; the memory read back matched byte for byte | every other field of a channel, new channels, settings, VFOs, zones, contacts, group lists, scan list names and messages. They read sensibly from that radio's memory; how a channel names its transmit contact is unconfirmed |
-| D878UVII | nothing: on 2026-12-25 the radio confirmed a write and did not store it | everything |
+| D878UVII | version V100: channel 1 renamed, a contact added (name, private call, DMR ID, with the tables that find it) and cleared, squelch A changed; the old memory put back. Full reads of the 86 banks that can be written showed these changes and no other, and then the first copy again. The radio's screen and its behaviour were not checked | every other field of a channel, new channels, the other settings, VFOs and the other 20 lists. They read sensibly from that radio's memory |
 
 `tried_on_radio` in each definition holds this record, field by field, and `memory_radios` shows it with `not_tried_on_radio`, the kinds nobody has tried at all. A plan that writes any other field or setting carries a warning that names it, and the operator sees it above the code that confirms the write. It is not refused: take a fresh backup, write one small change first, and check the radio before going on.
 
@@ -115,7 +115,7 @@ On a UV-5R with firmware before BFB291, voice prompts, tuning steps, squelch thr
 
 The protocols add their own checks. Where single blocks can be read (UV-K5, UV-K6, UV-5R, UV-82, UV-10R, D878UVII), only what the change needs is written, it is read first and must still match the backup, and bytes outside the writable area (calibration, transmit limits) are never sent. The UV-K5 and the UV-K6 are read back after writing; they send no usable checksum, so each block is read until two answers agree. The UV-K5, the UV-82 and the UV-10R are written only when their firmware version is one the definition knows, or for the UV-82 and UV-10R one the operator vouched for in `memory.firmware`. The FT-70D takes a whole image, so its marker and checksums must be right.
 
-The D878UVII stores what it was sent only when it restarts, and drops it when a block is read after the first write. It replaces a bank of its memory (128 KB) as a whole: what was not sent again is erased. So rigwarden reads each bank that a change touches, sends it back complete, parts it does not know included, and leaves the check to `memory_verify`. This write has not been proven on a radio yet, so it is refused unless `memory.firmware` holds the version that `memory_backup` shows (`V100` so far). Before that, take a copy of the radio with AnyTone's own software as well.
+The D878UVII stores what it was sent only when it restarts, and drops it when a block is read after the first write. It replaces a bank of its memory (128 KB) as a whole: what was not sent again is erased. So rigwarden reads each bank that a change touches, sends it back complete, parts it does not know included, and leaves the check to `memory_verify`. This has been proven on version `V100`, which `memory_backup` shows. A radio that reports another version is written only when `memory.firmware` names that version; take a copy of it with AnyTone's own software before that.
 
 The DM-1702 is checked, written and read back block by block as well, but in whole 4 KB blocks, and only with V02 or L02 firmware: a write to a radio with L05 firmware is reported to have damaged it.
 
@@ -129,7 +129,7 @@ The DM-1702 is checked, written and read back block by block as well, but in who
 | baofeng-uv-10r | Baofeng UV-10R with HIGH, MID and LOW | baofeng-uv5r | 0-127 | As the UV-5R; written only with `memory.firmware` set after checking menu 2 |
 | baofeng-dm1702 | Baofeng DM-1702 | baofeng-dm1702 | 1-372 | Channels are kept without gaps and can be added up to 84; channel 85 is left alone; read and a rename checked on V02.02.022 |
 | yaesu-ft70d | Yaesu FT-70D | yaesu-clone | 1-900 | ADMS mode; the radio starts each transfer: BAND to send, MODE to receive |
-| anytone-d878uv2 | AnyTone AT-D878UVII | anytone | 1-4000 | Channels, lists and settings; a new DMR channel must name its contact, ID, colour code and time slot. The radio restarts when a transfer ends. Reads checked on a radio; writes refused until proven on one |
+| anytone-d878uv2 | AnyTone AT-D878UVII | anytone | 1-4000 | Channels, lists and settings; a new DMR channel must name its contact, ID, colour code and time slot. The radio restarts when a transfer ends. Reads and writes checked on version V100; another version is refused |
 
 Each definition lists its notes and sources (`memory_radios`).
 

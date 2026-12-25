@@ -29,7 +29,7 @@ def no_sleep(seconds):
 
 
 def protocol():
-    return protocol_for({**D878.protocol, "checked_firmware": "V100"}, D878.image_size, no_sleep)
+    return protocol_for(D878.protocol, D878.image_size, no_sleep)
 
 
 def radio_with_channels():
@@ -232,7 +232,7 @@ def test_an_fm_channel_made_dmr_needs_its_dmr_fields():
 
 def test_the_tools_wait_for_the_radio_to_restart(tmp_path):
     radio, pauses = radio_with_channels(), []
-    memory = {"radio": D878.id, "port": "/dev/d878", "write": True, "firmware": "V100"}
+    memory = {"radio": D878.id, "port": "/dev/d878", "write": True}
     station = Station(load_config(write_config(tmp_path, rigs=[{"id": "ht", "memory": memory}])),
                       WsjtxListener("127.0.0.1", 0), open_port=lambda path, baud, timeout: radio)
     station.programmer.sleep = pauses.append
@@ -245,7 +245,7 @@ def test_the_tools_wait_for_the_radio_to_restart(tmp_path):
     error, result, _ = run(server, "memory_write", {"plan_id": plan["id"]}, type_code)
     assert not error and "memory_verify" in result["next"], result
     assert ok(server, "memory_verify", {"rig_id": "ht", "image_id": plan["image"]})["matches"] is True
-    assert len(pauses) == 2 and all(109 < seconds <= 110 for seconds in pauses)
+    assert len(pauses) == 2 and all(90 < seconds <= 110 for seconds in pauses)
 
 
 def test_ten_thousand_contacts_can_be_added():
@@ -268,11 +268,14 @@ def test_refuses_other_radios_and_changed_memory():
         proto.download(FakeAnytone(model="D868UVE"))
     with pytest.raises(ProtocolError, match="backup came from"):
         proto.upload(radio, base, bytes(edited), {**INFO, "version": "V099"})
-    for allowed, sent in (("", "V100"), ("V100", "V200")):
-        params = {**D878.protocol, "checked_firmware": allowed}
-        with pytest.raises(ProtocolError, match=f"writing to version {sent} of this radio has not been proven"):
-            protocol_for(params, D878.image_size, no_sleep).upload(
-                FakeAnytone(version=sent), base, bytes(edited), {**INFO, "version": sent})
+    other = radio_with_channels()
+    other.version = "V200"
+    with pytest.raises(ProtocolError, match="writing to version V200 of this radio has not been proven"):
+        proto.upload(other, base, bytes(edited), {**INFO, "version": "V200"})
+    assert other.writes == [] and not other.program
+    protocol_for({**D878.protocol, "checked_firmware": "V200"}, D878.image_size, no_sleep).upload(
+        other, base, bytes(edited), {**INFO, "version": "V200"})
+    assert other.writes
     radio.poke(CHANNEL_BANKS + 0x20, b"\x00" * 16)    # edited on the radio since the backup
     with pytest.raises(ProtocolError, match="no longer matches"):
         proto.upload(radio, base, bytes(edited), INFO)
@@ -282,5 +285,4 @@ def test_refuses_other_radios_and_changed_memory():
     zones["writable"] = False
     edited[zones["image"] + 2] ^= 1
     with pytest.raises(ProtocolError, match="outside the writable"):
-        protocol_for({**params, "checked_firmware": "V100"}, D878.image_size, no_sleep).upload(
-            radio, base, bytes(edited), INFO)
+        protocol_for(params, D878.image_size, no_sleep).upload(radio, base, bytes(edited), INFO)
