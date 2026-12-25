@@ -63,6 +63,38 @@ def test_k5_refuses_unknown_firmware_changed_radio_and_calibration():
     assert radio.writes == []
 
 
+def test_k5_read_survives_flipped_bits_and_broken_answers():
+    # As seen on a UV-K6: now and then the highest bit of a byte arrives wrong, in data or a header.
+    image = bytes(blank(K5))
+    radio = FakeK5(image)
+    asked = []
+    reply = radio._reply
+
+    def loose(data):
+        reply(data)
+        asked.append(data)
+        if len(asked) in (3, 40):
+            radio.output[4 + 60] ^= 0x80
+        elif len(asked) == 9:
+            radio.output[3] ^= 0x80
+    radio._reply = loose
+    assert k5_protocol().download(radio).image == image
+    assert len(asked) == 1 + 2 * 64 + 3          # the hello, two answers a block, three asked again
+
+
+def test_k5_read_gives_up_when_answers_keep_changing():
+    radio = FakeK5(bytes(blank(K5)))
+    radio.eeprom[0] = 0
+    reply = radio._reply
+
+    def changing(data):
+        reply(data)
+        radio.eeprom[0] += 1
+    radio._reply = changing
+    with pytest.raises(ProtocolError, match="read of 0x0000 keep changing; check the cable"):
+        k5_protocol().download(radio)
+
+
 def test_k5_bootloader_mode_is_refused():
     radio = FakeK5(bytes(blank(K5)))
     radio.write = lambda data: radio._reply(b"\x18\x05\x00\x00")
