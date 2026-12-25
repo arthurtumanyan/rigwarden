@@ -82,15 +82,11 @@ def test_older_uv5r_firmware_leaves_out_what_it_stores_elsewhere(version, known)
     assert ("not documented" in " ".join(UV5R.write_settings(image, {"voice": "off"}))) is not known
 
 
-def test_uv10r_vfo_power_and_dtmf_characters():
+def test_uv10r_vfo_power_levels():
     image = blank(UV10R)
     image[0xF10:0xF28] = bytes(0x18)
     assert written(UV10R, {"vfo_a_power": "Low"}, image) == {0xF27: 2}
-    problems = UV10R.write_settings(image, {"ptt_id_code_2": "1*#", "alarm_code": "1A"})
-    assert len(problems) == 2 and all("not documented" in p for p in problems)      # firmware not known
-    image[0x1838:0x1846] = b"HN5RV011".ljust(14, b"\x00")
-    assert written(UV10R, {"ptt_id_code_2": "1*#", "alarm_code": "1A"}, image) == {
-        0xB18: 1, 0xB19: 14, 0xB1A: 15, 0xC92: 1, 0xC93: 10}
+    assert UV10R.setting_values(image)["vfo_a_power"] == {"value": "Low"}
 
 
 def test_ft70_settings_keep_both_copies_and_their_sums():
@@ -114,7 +110,7 @@ def test_ft70_untouched_blocks_keep_their_sums():
 
 
 def test_code_characters_follow_the_firmware():
-    for definition in (UV5R, UV82):
+    for definition in (UV5R, UV82, UV10R):
         image = blank(definition)
         image[6200:6207] = b"HN5RV01"
         assert written(definition, {"ptt_id_code_1": "9AD*#", "alarm_code": "1B#"}, image) == {

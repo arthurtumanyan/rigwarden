@@ -71,7 +71,7 @@ def test_uv82_record_matches_the_uv5r_but_names_keep_their_case():
     assert UV5R.decode(images["baofeng-uv-5r"], 127).name == "PMR1"
 
 
-@pytest.mark.parametrize("power, stored, read_as_uv5r", [("High", 0, "High"), ("Mid", 1, "Low"), ("Low", 2, "High")])
+@pytest.mark.parametrize("power, stored, read_as_uv5r", [("High", 0, "High"), ("Mid", 1, "Low"), ("Low", 2, "stored 2")])
 def test_uv10r_stores_three_power_levels(power, stored, read_as_uv5r):
     image = blank(UV10R)
     UV10R.apply(image, 5, Channel(5, 145_500_000, "CALL", power=power))

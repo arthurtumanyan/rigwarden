@@ -7,7 +7,7 @@
   "For the version with three power levels: menu 2 (TXP) offers HIGH, MID and LOW. The UV-10R is also sold with HIGH and LOW only, where the value for Mid means Low.",
   "A firmware version such as HN5RV011 does not tell the two apart, so check menu 2 and set memory.firmware for that rig. Without it the radio can be read, never written.",
   "Settings are read and written (memory_settings). Turn the radio off and on after a write, so that it reads them again. Squelch thresholds and band limits are read only.",
-  "Same memory map as the UV-5R; power is stored as on the BF-F8HP, and firmware HN5RV01 numbers the DTMF characters A-D, * and # differently. PTT-ID and alarm codes are shown for that firmware only.",
+  "Same memory map as the UV-5R; power is stored as on the BF-F8HP.",
   "Turn the radio on with the cable already plugged in and the volume up."
  ],
  "sources": [
@@ -311,36 +311,6 @@
     "B"
    ],
    "stride": 32
-  },
-  "ptt_id_code_{n}": {
-   "label": "PTT-ID code {n}",
-   "group": "dtmf",
-   "kind": "digits",
-   "at": 2824,
-   "size": 5,
-   "pad": 255,
-   "digits": "0123456789ABCD*#",
-   "count": 15,
-   "stride": 16,
-   "when": {
-    "at": 6200,
-    "size": 14,
-    "match": "^HN5RV01"
-   }
-  },
-  "alarm_code": {
-   "label": "Alarm code",
-   "group": "dtmf",
-   "kind": "digits",
-   "at": 3218,
-   "size": 3,
-   "pad": 255,
-   "digits": "0123456789ABCD*#",
-   "when": {
-    "at": 6200,
-    "size": 14,
-    "match": "^HN5RV01"
-   }
   }
  }
 }
