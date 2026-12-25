@@ -1,10 +1,12 @@
+import ctypes
+import errno
 import os
 import tty
 from dataclasses import replace
 
 import pytest
 
-from rigwarden.memory import protocols
+from rigwarden.memory import protocols, usb
 from rigwarden.memory.channel import Channel, ChannelError
 from rigwarden.memory.definition import roundtrip
 from rigwarden.memory.protocols import PrinterPort, ProtocolError, open_radio, protocol_for
@@ -216,3 +218,73 @@ def test_open_radio_picks_the_port_kind(monkeypatch):
     monkeypatch.setattr(protocols, "open_serial", lambda path, baud, timeout: ("serial", path, baud))
     assert open_radio("/dev/usb/lp0", 9600, 3.0) == ("printer", "/dev/usb/lp0", 3.0)
     assert open_radio("/dev/ttyUSB0", 9600, 3.0) == ("serial", "/dev/ttyUSB0", 9600)
+
+
+def usb_device(tmp_path, monkeypatch, fake):
+    """A radio in a made-up sysfs, answering bulk transfers in packets of 64 bytes."""
+    device = tmp_path / "1-10.2"
+    values = {"idVendor": "0483", "idProduct": "5780", "busnum": "1", "devnum": "10"}
+    for name, direction, address in (("ep_01", "out", "01"), ("ep_82", "in", "82")):
+        values |= {f"1-10.2:1.0/{name}/{key}": value for key, value in
+                   (("direction", direction), ("bEndpointAddress", address), ("wMaxPacketSize", "0040"),
+                    ("type", "Bulk"))}
+    for name, value in values.items():
+        (device / name).parent.mkdir(parents=True, exist_ok=True)
+        (device / name).write_text(value + "\n")
+    (tmp_path / "001").mkdir()
+    (tmp_path / "001" / "010").touch()
+    requests = []
+
+    def ioctl(fd, request, argument):
+        requests.append(request)
+        if request != usb.BULK:
+            return 0
+        if argument.endpoint == 0x01:
+            fake.write(ctypes.string_at(argument.data, argument.length))
+            return argument.length
+        packet = fake.read(min(argument.length, 64))
+        if not packet:
+            raise OSError(errno.ETIMEDOUT, "timed out")
+        ctypes.memmove(argument.data, packet, len(packet))
+        return len(packet)
+
+    monkeypatch.setattr(usb, "DEVICES", tmp_path)
+    monkeypatch.setattr(usb, "NODES", tmp_path)
+    monkeypatch.setattr(usb.fcntl, "ioctl", ioctl)
+    return requests
+
+
+@pytest.mark.parametrize("model", ["DMR1702", "DM1702S"])
+def test_raw_usb_reads_like_the_printer_device(tmp_path, monkeypatch, model):
+    requests = usb_device(tmp_path, monkeypatch, radio(model=model)[0])
+    port = open_radio("usb:0483:5780", 9600, 0.05)
+    image = protocol().download(port).image
+    port.close()
+    assert image == protocol().download(radio(model=model)[0]).image
+    assert (requests[0], requests[-1]) == (usb.CLAIM_INTERFACE, usb.RELEASE_INTERFACE)
+
+
+def test_raw_usb_refusals(tmp_path, monkeypatch):
+    usb_device(tmp_path, monkeypatch, radio()[0])
+    port = open_radio("usb:0483:5780", 9600, 0.05)
+    assert port.read(1) == b""
+
+    def fails(code):
+        def ioctl(fd, request, argument):
+            raise OSError(code, os.strerror(code))
+        monkeypatch.setattr(usb.fcntl, "ioctl", ioctl)
+
+    fails(errno.ENODEV)
+    with pytest.raises(ProtocolError, match="stopped answering"):
+        port.read(1)
+    with pytest.raises(ProtocolError, match="does not take data"):
+        port.write(b"PSEARCH")
+    port.close()   # the radio is gone, which is how a session ends
+    fails(errno.EBUSY)
+    with pytest.raises(ProtocolError, match="driver or another program holds it"):
+        open_radio("usb:0483:5780", 9600, 1.0)
+    with pytest.raises(ProtocolError, match="0 USB devices 0483:df11"):
+        open_radio("usb:0483:df11", 9600, 1.0)
+    (tmp_path / "001" / "010").unlink()
+    with pytest.raises(ProtocolError, match="cannot open"):
+        open_radio("usb:0483:5780", 9600, 1.0)

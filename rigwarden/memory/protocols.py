@@ -89,7 +89,13 @@ class PrinterPort:
 
 
 def open_radio(path: str, baud: int, timeout: float):
-    """Open a radio's port: a USB printer device or a serial port."""
+    """Open a radio's port: a raw USB device (usb:VVVV:PPPP), a USB printer device or a serial port."""
+    if usb := re.fullmatch(r"usb:([0-9a-f]{4}):([0-9a-f]{4})", path):
+        try:
+            from .usb import UsbPort
+        except ImportError as exc:   # no fcntl
+            raise ProtocolError("raw USB ports work on Linux only") from exc
+        return UsbPort(*usb.groups(), timeout)
     if re.fullmatch(r"/dev/usb/lp\d+", os.path.realpath(path)):
         return PrinterPort(path, timeout)
     return open_serial(path, baud, timeout)

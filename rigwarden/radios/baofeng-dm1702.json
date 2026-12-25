@@ -9,7 +9,7 @@
   "The layout comes from the projects under sources and no radio has been checked against it here yet: compare a backup with the radio's display before the first write.",
   "Writes need V02 or L02 firmware. Writing to radios with L05 firmware is reported to damage them, so it is refused; reading is not.",
   "An image has the block order of the .data files of Baofeng's software (radio-check reads those too), but it lacks their first two blocks, so do not load it there.",
-  "On Linux the radio shows up as a USB printer, /dev/usb/lp0; your user needs access to that device.",
+  "On Linux the radio shows up as a USB printer, /dev/usb/lp0; where the printer driver is kept off it, use usb:0483:5780 as the port. Your user needs access to the device.",
   "CHIRP has no driver for this radio, so exported .img files are for rigwarden only; CSV export works."
  ],
  "sources": [

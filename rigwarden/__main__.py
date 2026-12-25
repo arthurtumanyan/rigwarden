@@ -39,7 +39,7 @@ def main(argv: list[str] | None = None) -> int:
     check.add_argument("image", type=Path, nargs="?", help="a backup or CHIRP .img of the radio")
     read = sub.add_parser("radio-read", help="read a radio's memory into a CHIRP .img file (reads only)")
     read.add_argument("radio", help="a built-in definition id, or the path of a definition file")
-    read.add_argument("port", help="the programming cable's port, e.g. /dev/ttyACM0, /dev/usb/lp0 or COM3")
+    read.add_argument("port", help="the programming cable's port, e.g. /dev/ttyACM0, /dev/usb/lp0, usb:0483:5780 or COM3")
     read.add_argument("output", type=Path)
     args = parser.parse_args(argv)
 

@@ -21,7 +21,7 @@ Without the server, `python -m rigwarden radio-read yaesu-ft70d /dev/serial/by-i
 
 On Linux the FT-70D in ADMS mode shows up as a USB serial port (USB id 26aa:001b, driver cdc_acm, a ttyACM device); out of ADMS mode it shows up as 26aa:0001 with no serial port. The user needs to be in the `dialout` group. Name the port by its `/dev/serial/by-id/` path rather than ttyACM0: other radios on the same computer (an AnyTone, for one) also get ttyACM numbers, and the numbers change with the order of plugging in.
 
-The DM-1702 (USB id 0483:5780) shows up on Linux as a USB printer, `/dev/usb/lp0`, not as a serial port; use that path as `port`. It usually belongs to the `lp` group, so your user needs to be in it, and pyserial is not needed. Programming over this path has not been tried on other systems.
+The DM-1702 (USB id 0483:5780) shows up on Linux as a USB printer, `/dev/usb/lp0`, not as a serial port; use that path as `port`. It usually belongs to the `lp` group, so your user needs to be in it, and pyserial is not needed. Software such as MD1702-tools installs a udev rule that keeps the printer driver off the radio; there is no lp device then, and `usb:0483:5780` as `port` reaches the radio through its raw USB device (`/dev/bus/usb/...`, which that rule opens to the `dialout` group). rigwarden never detaches the driver itself, so with an lp device present use that one. Programming the DM-1702 has not been tried on other systems.
 
 Plug the radio directly into the computer. Through a USB hub the FT-70D was seen to receive nothing or to drop off the bus when BAND was pressed; on a port of the computer itself the same radio and cable read and wrote correctly.
 
