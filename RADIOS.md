@@ -65,7 +65,7 @@ Fields that belong to one channel (busy lock, PTT-ID, DMR colour code and time s
 Some radios keep channels outside the numbered ones. They have a name instead of a number, follow the numbered ones in `memory_channels`, and are planned the same way, licence check included: `{"number": "Home7", "freq_hz": 145500000}`. `memory_radios` lists them as `special_channels`:
 
 - **FT-70D**: `Skip901` to `Skip999` (frequencies the scan passes over), `L1`, `U1` to `L50`, `U50` (limits of the programmable memory scan) and `Home1` to `Home12` (one per band, never empty). The licence check covers the whole signal, so a scan limit right on a band edge is refused; put it inside the band.
-- **UV-K5**: `F1A`, `F1B` to `F7A`, `F7B`, the VFOs A and B on each band. Each stays inside its band.
+- **UV-K5, UV-K6**: `F1A`, `F1B` to `F7A`, `F7B`, the VFOs A and B on each band. Each stays inside its band.
 
 The banks of the FT-70D are the list `banks` (`memory_lists`): `{"lists": {"banks": {"1": {"name": "LOCAL", "members": [5, 12, 13]}}}}` in a plan names bank 1 and makes these its members, in no particular order. A memory in a bank can be cleared in the same plan that takes it out of the bank. The setting `priority_channel` takes a memory number, a scan limit such as `"L1"`, or null.
 
@@ -98,7 +98,7 @@ On a UV-5R with firmware before BFB291, voice prompts, tuning steps, squelch thr
 | UV-10R | firmware HN5RV011: channel 127 added, receive only at Mid power, and squelch changed; the old memory put back. Every read-back matched byte for byte. The radio's screen and its behaviour were not checked | channels at High or Low power or that transmit, tones, the other settings, among them VFO tones |
 | FT-70D | channel 900 added (frequency and name) and cleared; the memory read back matched byte for byte | the other channel fields, settings, banks, skip search, PMS and home channels. They read sensibly from a real radio's memory |
 | UV-5R | nothing | everything |
-| UV-K5 | nothing | everything |
+| UV-K5, UV-K6 | nothing: a UV-K6 with firmware 2.01.36 was read, and its channels, VFOs and settings fit the definition | everything |
 | DM-1702 | firmware V02.02.022: channel 14 renamed and restored; the memory read back matched byte for byte | frequencies, tones and every other field of a channel |
 | D878UVII | nothing: on 2026-12-25 the radio confirmed a write and did not store it | everything |
 
@@ -111,7 +111,7 @@ On a UV-5R with firmware before BFB291, voice prompts, tuning steps, squelch thr
 3. The plan was not made from the rig's latest backup.
 4. The operator does not type the code shown with the changes. The client asks through MCP elicitation; a client that cannot ask gets an error, and nothing is written. A wrong code or a decline discards the plan.
 
-The protocols add their own checks. Where single blocks can be read (UV-K5, UV-5R, UV-82, UV-10R, D878UVII), only what the change needs is written, it is read first and must still match the backup, and bytes outside the writable area (calibration, transmit limits) are never sent. The UV-K5 is read back after writing. The UV-K5, the UV-82 and the UV-10R are written only when their firmware version is one the definition knows, or for the UV-82 and UV-10R one the operator vouched for in `memory.firmware`. The FT-70D takes a whole image, so its marker and checksums must be right.
+The protocols add their own checks. Where single blocks can be read (UV-K5, UV-K6, UV-5R, UV-82, UV-10R, D878UVII), only what the change needs is written, it is read first and must still match the backup, and bytes outside the writable area (calibration, transmit limits) are never sent. The UV-K5 and the UV-K6 are read back after writing; they send no usable checksum, so each block is read until two answers agree. The UV-K5, the UV-82 and the UV-10R are written only when their firmware version is one the definition knows, or for the UV-82 and UV-10R one the operator vouched for in `memory.firmware`. The FT-70D takes a whole image, so its marker and checksums must be right.
 
 The D878UVII stores what it was sent only when it restarts, and drops it when a block is read after the first write. It replaces a bank of its memory (128 KB) as a whole: what was not sent again is erased. So rigwarden reads each bank that a change touches, sends it back complete, parts it does not know included, and leaves the check to `memory_verify`. This write has not been proven on a radio yet, so it is refused unless `memory.firmware` holds the version that `memory_backup` shows (`V100` so far). Before that, take a copy of the radio with AnyTone's own software as well.
 
@@ -121,7 +121,7 @@ The DM-1702 is checked, written and read back block by block as well, but in who
 
 | Definition | Radio | Protocol | Channels | Notes |
 | --- | --- | --- | --- | --- |
-| quansheng-uv-k5 | Quansheng UV-K5 (stock firmware) | quansheng-k5 | 1-200 | Turn the radio on before plugging in the cable |
+| quansheng-uv-k5 | Quansheng UV-K5, UV-K6 (stock firmware) | quansheng-k5 | 1-200 | Turn the radio on before plugging in the cable; a UV-K6 started with the plug in stayed dark. A write ends with a restart; if the radio stays dark then, pull the plug and turn it off and on |
 | baofeng-uv-5r | Baofeng UV-5R | baofeng-uv5r | 0-127 | Plug in the cable, then turn the radio on |
 | baofeng-uv-82 | Baofeng UV-82, UV-82C | baofeng-uv5r | 0-127 | As the UV-5R; a UV-82HP can be read but not written |
 | baofeng-uv-10r | Baofeng UV-10R with HIGH, MID and LOW | baofeng-uv5r | 0-127 | As the UV-5R; written only with `memory.firmware` set after checking menu 2 |

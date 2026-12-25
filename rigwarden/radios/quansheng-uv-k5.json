@@ -2,7 +2,7 @@
  "format": "rigwarden-radio/1",
  "id": "quansheng-uv-k5",
  "vendor": "Quansheng",
- "model": "UV-K5",
+ "model": "UV-K5/UV-K6",
  "notes": [
   "Stock firmware only; the protocol refuses firmware it does not know.",
   "Settings are read and written (memory_settings). Transmit band settings are read only, and the calibration is never written. The VFOs are special channels, F1A to F7B, one for A and B on each band.",
