@@ -443,13 +443,15 @@ class RadioDefinition:
 
     # Settings ---------------------------------------------------------------
 
+    def settings_of(self, image: bytes | bytearray) -> dict[str, SettingField]:
+        """The settings this image's radio has, as it stores them."""
+        return {name: item.fitted(image) for name, item in self.settings.items() if item.applies(image)}
+
     def setting_values(self, image: bytes | bytearray) -> dict[str, dict]:
         """What each setting of this image's radio holds: its value, or the stored bytes
         when they are not a value the definition knows."""
         found = {}
-        for name, item in self.settings.items():
-            if not item.applies(image):
-                continue
+        for name, item in self.settings_of(image).items():
             try:
                 found[name] = {"value": item.read(image, self.numbers)}
             except SettingError:
@@ -457,20 +459,21 @@ class RadioDefinition:
         return found
 
     def list_settings(self, image: bytes | bytearray) -> list[dict]:
-        return [{"name": name, **_describe_field(self.settings[name]), **held}
+        known = self.settings_of(image)
+        return [{"name": name, **_describe_field(known[name]), **held}
                 for name, held in self.setting_values(image).items()]
 
     def write_settings(self, image: bytearray, values: dict) -> list[str]:
         """Write settings into the image; returns what could not be written and why.
         Other bytes, and settings that already hold the value, are left alone."""
         before = bytes(image)
-        held = self.setting_values(image)
+        known, held = self.settings_of(image), self.setting_values(image)
         problems = []
         for name, value in values.items():
-            item = self.settings.get(name)
-            if item is None:
+            item = known.get(name)
+            if name not in self.settings:
                 problems.append(f"{self.model} has no setting {name}")
-            elif name not in held:
+            elif item is None:
                 problems.append(f"{name} is not documented for this radio's firmware")
             elif item.read_only:
                 problems.append(f"{name} is read only: {item.read_only}")
@@ -515,10 +518,9 @@ class RadioDefinition:
             mark(table.offset, table.offset + self.count * table.stride if table.stride else table.end(self.count))
         for area in self.areas:
             mark(area["at"], area["at"] + area["size"])
-        for item in self.settings.values():
-            if item.applies(image):
-                for at in item.covers():
-                    mark(at, at + 1)
+        for item in self.settings_of(image).values():
+            for at in item.covers():
+                mark(at, at + 1)
         ranges, start = [], None
         for at, seen in enumerate(known + b"\x01"):
             if not seen and start is None:
@@ -949,8 +951,9 @@ def roundtrip(definition: RadioDefinition, image: bytes) -> dict:
         if definition.decode(work, ch.number) != ch:
             problems.append(f"channel {ch.number}: decodes differently after rewriting")
     unreadable = []
+    known = definition.settings_of(image)
     for name, held in definition.setting_values(image).items():
-        item = definition.settings[name]
+        item = known[name]
         if "stored" in held:
             unreadable.append(f"{name}: stored value {held['stored']}")
         elif not item.read_only:
