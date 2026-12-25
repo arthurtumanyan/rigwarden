@@ -145,7 +145,7 @@ class RadioDefinition:
     lists: dict[str, RecordList] = field(repr=False)
     block_checksums: tuple[tuple[int, int, int], ...] = ()
     path: Path | None = None
-    tried: dict[str, str] = field(default_factory=dict, repr=False)     # what was written on a real radio
+    tried: dict[str, dict] = field(default_factory=dict, repr=False)    # what was written on a real radio
     sets: tuple[RadioDefinition, ...] = field(default=(), repr=False)   # one definition per special set
     special: SpecialSet | None = None                                   # in those: the set it describes
 
@@ -214,6 +214,14 @@ class RadioDefinition:
             "not_tried_on_radio": [kind for kind in self.kinds if kind not in self.tried],
             "notes": list(self.notes), "sources": list(self.sources),
         }
+
+    def fields_of(self, kind: str) -> set[str]:
+        """The names a record of tried writes may use for one of the kinds; clear stands for emptying an entry."""
+        if kind == "settings":
+            return set(self.settings)
+        if kind in self.lists:
+            return {*self.lists[kind].fields, "clear"}
+        return {*Channel.__dataclass_fields__, *self.extras, "clear"} - {"number", "extra"}
 
     # Low-level access -------------------------------------------------------
 
@@ -1209,9 +1217,14 @@ def parse_definition(raw: dict, path: Path | None = None) -> RadioDefinition:
         if not known.issuperset(item.spec.get("sets", ())):
             raise DefinitionError(f"{where}: {item.name}: sets names no special channels")
     definition = replace(definition, sets=sets, tried=raw.get("tried_on_radio", {}))
-    if not set(definition.tried) <= set(definition.kinds) or not all(definition.tried.values()):
-        raise DefinitionError(f"{where}: tried_on_radio says for {', '.join(definition.kinds)} what was written on "
-                              "a real radio; leave out what was not")
+    for kind, record in definition.tried.items():
+        if kind not in definition.kinds:
+            raise DefinitionError(f"{where}: tried_on_radio has no {kind}, only {', '.join(definition.kinds)}")
+        if set(record) != {"fields", "result"} or not all(record.values()):
+            raise DefinitionError(f"{where}: tried_on_radio: {kind} needs the fields that were written on a real "
+                                  "radio and the result")
+        if unknown := set(record["fields"]) - definition.fields_of(kind):
+            raise DefinitionError(f"{where}: tried_on_radio: {kind} has no field {', '.join(sorted(unknown))}")
     return definition
 
 
