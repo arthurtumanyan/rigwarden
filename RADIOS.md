@@ -89,6 +89,10 @@ On a UV-5R with firmware before BFB291, voice prompts, tuning steps, squelch thr
 
 What has been tried on a radio so far: channel writes on the UV-82 and the FT-70D. On the UV-82 two settings, the squelch level and the first power-on line, were also written, read back exactly and restored to the first backup byte for byte; whether the radio then behaved accordingly was not checked. The FT-70D settings were also read from a real radio's image, where the values, the spare copies and their sums agree. Settings writes on every other radio, and everything on the UV-5R, UV-K5 and D878UVII, have only been tried on a simulated radio. So have the banks, the special channels and the VFO tones. On the DM-1702 a channel name was written, read back after the radio's restart and restored: every other block of the backup stayed as it was. Memory outside the backup was not compared. Its other channel fields, new channels, VFOs, settings, zones, contacts, group lists, scan list names and messages have been written to a simulated radio only, and how a channel names its transmit contact is unconfirmed; the home channels were also read from a real FT-70D's image and hold the frequencies one expects there, in ascending order.
 
+## Undoing a write
+
+Take a new backup, then plan `{"restore": "<id of the earlier backup>"}` and confirm it with `memory_write`. The plan puts back everything that differs and passes the same checks as any other. Only backups read from the same rig with the same firmware can be put back. What a backup does not hold cannot be put back.
+
 ## What stops a write
 
 1. `memory.write` is false for the rig.

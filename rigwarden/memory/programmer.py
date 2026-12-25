@@ -49,6 +49,8 @@ class Plan:
     lists: list[dict]
     problems: list[str]
     warnings: list[str]
+    changed_bytes: int
+    restores: str              # the backup this plan puts back, or "" for an edit
     created: float
 
     def summary(self) -> dict:
@@ -205,15 +207,19 @@ class Programmer:
                 "settings": _settings_diff(definition, a, b), "lists": _lists_diff(definition, a, b)}
 
     def plan(self, rig_id: str, changes: list[dict], clear: list[int | str], csv_text: str, settings: dict,
-             lists: dict) -> dict:
+             lists: dict, restore: str = "") -> dict:
         link = self._link(rig_id)
         definition = self.definitions[link.radio]
         base_id = self.store.latest_backup(rig_id)
         if base_id is None:
             raise ProgrammingError(f"take a backup of {rig_id} first; plans start from the radio's latest backup")
-        base, _, _ = self._image(base_id)
+        base, base_meta, _ = self._image(base_id)
         work = bytearray(base)
         problems: list[str] = []
+        if restore:
+            if changes or clear or csv_text or settings or lists:
+                raise ProgrammingError("restore puts a whole backup back; make other edits in a plan of their own")
+            work = bytearray(self._backup_of(rig_id, restore, base_meta))
         cleared = []
         for number in sorted(map(definition.number, clear), key=lambda n: (isinstance(n, str), n), reverse=True):
             try:
@@ -238,7 +244,8 @@ class Programmer:
                 problems.append(str(exc))
         problems += definition.write_settings(work, settings)
         problems += definition.write_lists(work, lists)
-        problems += sorted(definition.dangling(work) - definition.dangling(base))
+        if not restore:
+            problems += sorted(definition.dangling(work) - definition.dangling(base))
         for number in cleared:
             if not definition.in_use(work, number):
                 problems += definition.references_to(work, number)
@@ -248,6 +255,8 @@ class Programmer:
         problems += self._vfo_problems(definition, work, {item["name"] for item in settings_diff})
         warnings = []
         for item in diff:
+            if "note" in item:
+                problems.append(f"channel {item['number']} cannot be checked against the licence: {item['note']}")
             if item["after"] is None:
                 continue
             ok, reason = tx_verdict(Channel(**{k: v for k, v in item["after"].items() if k != "tx_hz"}),
@@ -266,10 +275,19 @@ class Programmer:
         self._expire()
         plan = Plan(id=secrets.token_hex(4), rig=rig_id, radio=definition.id, base=base_id, image=meta["id"],
                     code=secrets.token_hex(2).upper(), changes=diff, settings=settings_diff,
-                    lists=_lists_diff(definition, base, bytes(work)),
-                    problems=problems, warnings=warnings, created=time.time())
+                    lists=_lists_diff(definition, base, bytes(work)), problems=problems, warnings=warnings,
+                    changed_bytes=sum(a != b for a, b in zip(base, work)), restores=restore, created=time.time())
         self.plans[plan.id] = plan
         return plan.summary()
+
+    def _backup_of(self, rig_id: str, image_id: str, latest: dict) -> bytes:
+        """An image that was read from this rig, for putting it back."""
+        image, meta, _ = self._image(image_id)
+        if meta["source"] != "radio" or meta["rig"] != rig_id:
+            raise ProgrammingError(f"image {image_id} is not a backup read from {rig_id}")
+        if meta.get("info") != latest.get("info"):
+            raise ProgrammingError(f"image {image_id} comes from another radio or firmware than the latest backup")
+        return image
 
     def _vfo_problems(self, definition: RadioDefinition, work: bytearray, changed: set[str]) -> list[str]:
         """The licence check of every VFO that has a changed setting."""
@@ -327,13 +345,13 @@ class Programmer:
             raise ProgrammingError("the plan has problems: " + "; ".join(plan.problems))
         if self.store.latest_backup(plan.rig) != plan.base:
             raise ProgrammingError("a newer backup of this radio exists; make the plan again from it")
-        if not plan.changes and not plan.settings and not plan.lists:
+        if not plan.changed_bytes:
             raise ProgrammingError("the plan changes nothing")
         definition = self.definitions[plan.radio]
         counts = [f"{len(items)} {what} change(s)" for items, what in
                   ((plan.changes, "channel"), (plan.settings, "setting"), (plan.lists, "list")) if items]
-        lines = [f"Write {' and '.join(counts)} to {definition.vendor} {definition.model} "
-                 f"({plan.rig}, {link.port}):"]
+        what = f"backup {plan.restores} ({plan.changed_bytes} bytes differ)" if plan.restores else " and ".join(counts)
+        lines = [f"Write {what} to {definition.vendor} {definition.model} ({plan.rig}, {link.port}):"]
         for item in plan.changes[:20]:
             lines.append("  " + _describe(item))
         if len(plan.changes) > 20:
