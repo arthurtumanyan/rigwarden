@@ -85,7 +85,7 @@ What each image holds:
 
 On a UV-5R with firmware before BFB291, voice prompts, tuning steps, squelch thresholds and band limits are stored differently and are left out.
 
-What has been tried on a radio so far: channel writes on the UV-82 and the FT-70D. On the UV-82 two settings, the squelch level and the first power-on line, were also written, read back exactly and restored to the first backup byte for byte; whether the radio then behaved accordingly was not checked. The FT-70D settings were also read from a real radio's image, where the values, the spare copies and their sums agree. A D878UVII was read, always with the same result; its channels, zone, contact, contact tables and menu sit where described, and test writes outside rigwarden showed how it stores them. rigwarden's own write to it, settings writes on every other radio, and everything on the UV-5R and UV-K5 have only been tried on a simulated radio. So have the banks, the special channels and the VFO tones; the home channels were also read from a real FT-70D's image and hold the frequencies one expects there, in ascending order.
+What has been tried on a radio so far: channel writes on the UV-82 and the FT-70D. On the UV-82 two settings, the squelch level and the first power-on line, were also written, read back exactly and restored to the first backup byte for byte; whether the radio then behaved accordingly was not checked. The FT-70D settings were also read from a real radio's image, where the values, the spare copies and their sums agree. On a D878UVII a channel name, a new contact and the squelch level were written and put back; full reads of the 86 banks that rigwarden can write showed these changes and no other after the write, and the first copy again after the restore. Settings writes on every other radio, and everything on the UV-5R and UV-K5, have only been tried on a simulated radio. So have the banks, the special channels and the VFO tones; the home channels were also read from a real FT-70D's image and hold the frequencies one expects there, in ascending order.
 
 ## What stops a write
 
@@ -96,7 +96,7 @@ What has been tried on a radio so far: channel writes on the UV-82 and the FT-70
 
 The protocols add their own checks. Where single blocks can be read (UV-K5, UV-5R, UV-82, D878UVII), only what the change needs is written, it is read first and must still match the backup, and bytes outside the writable area (calibration, transmit limits) are never sent. The UV-K5 is read back after writing. The UV-K5 and the UV-82 are written only when their firmware version is one the definition knows, or for the UV-82 one the operator vouched for in `memory.firmware`. The FT-70D takes a whole image, so its marker and checksums must be right.
 
-The D878UVII stores what it was sent only when it restarts, and drops it when a block is read after the first write. It replaces a bank of its memory (128 KB) as a whole: what was not sent again is erased. So rigwarden reads each bank that a change touches, sends it back complete, parts it does not know included, and leaves the check to `memory_verify`. This write has not been proven on a radio yet, so it is refused unless `memory.firmware` holds the version that `memory_backup` shows (`V100` so far). Before that, take a copy of the radio with AnyTone's own software as well.
+The D878UVII stores what it was sent only when it restarts, and drops it when a block is read after the first write. It replaces a bank of its memory (128 KB) as a whole: what was not sent again is erased. So rigwarden reads each bank that a change touches, sends it back complete, parts it does not know included, and leaves the check to `memory_verify`. This has been proven on version `V100`, which `memory_backup` shows. A radio that reports another version is written only when `memory.firmware` names that version; take a copy of it with AnyTone's own software before that.
 
 The DM-1702 is checked, written and read back block by block as well, but in whole 4 KB blocks, and only with V02 or L02 firmware: a write to a radio with L05 firmware is reported to have damaged it.
 
@@ -109,7 +109,7 @@ The DM-1702 is checked, written and read back block by block as well, but in who
 | baofeng-uv-82 | Baofeng UV-82, UV-82C | baofeng-uv5r | 0-127 | As the UV-5R; a UV-82HP can be read but not written |
 | baofeng-dm1702 | Baofeng DM-1702 | baofeng-dm1702 | 1-372 | Existing channels only: FM in full, DMR renamed and retuned; channel 85 is left alone; not checked on a radio yet |
 | yaesu-ft70d | Yaesu FT-70D | yaesu-clone | 1-900 | ADMS mode; the radio starts each transfer: BAND to send, MODE to receive |
-| anytone-d878uv2 | AnyTone AT-D878UVII | anytone | 1-4000 | Channels, lists and settings; a new DMR channel must name its contact, ID, colour code and time slot. The radio restarts when a transfer ends. Reads checked on a radio; writes refused until proven on one |
+| anytone-d878uv2 | AnyTone AT-D878UVII | anytone | 1-4000 | Channels, lists and settings; a new DMR channel must name its contact, ID, colour code and time slot. The radio restarts when a transfer ends. Reads and writes checked on version V100; another version is refused |
 
 Each definition lists its notes and sources (`memory_radios`).
 
