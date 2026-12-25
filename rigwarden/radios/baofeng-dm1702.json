@@ -5,14 +5,42 @@
  "model": "DM-1702",
  "tried_on_radio": {
   "channels": {
+   "fields": ["freq_hz", "name", "mode", "group_list"],
+   "result": "2026-12-25, firmware V02.02.022: channel 14 renamed. 2026-12-26: channel 23 added, a receive-only DMR channel with a group list and a transmit contact. Both were kept over the restart, the memory read back matched byte for byte and the first content was put back. Which contact the radio shows for the stored number was not checked"
+  },
+  "special_channels": {
+   "fields": ["power"],
+   "result": "2026-12-26, firmware V02.02.022: power of VFO1 changed; kept over the restart, the memory read back matched byte for byte and the first content was put back"
+  },
+  "settings": {
+   "fields": ["squelch_fm", "startup_line_2"],
+   "result": "2026-12-26, firmware V02.02.022: both changed; kept over the restart, the memory read back matched byte for byte and the first content was put back. The effect on the radio was not checked"
+  },
+  "zones": {
+   "fields": ["name", "channels_a", "channels_b"],
+   "result": "2026-12-26, firmware V02.02.022: a zone with one channel added; kept over the restart, the memory read back matched byte for byte and the first content was put back"
+  },
+  "group_lists": {
+   "fields": ["name", "talk_groups"],
+   "result": "2026-12-26, firmware V02.02.022: a group list with one talk group added; kept over the restart, the memory read back matched byte for byte and the first content was put back"
+  },
+  "contacts": {
+   "fields": ["name", "id", "type"],
+   "result": "2026-12-26, firmware V02.02.022: a group contact added, with its place in both sorted tables; kept over the restart, the memory read back matched byte for byte and the first content was put back"
+  },
+  "scan_lists": {
    "fields": ["name"],
-   "result": "2026-12-25, firmware V02.02.022: channel 14 renamed and restored; the memory read back matched byte for byte"
+   "result": "2026-12-26, firmware V02.02.022: scan list 1 renamed; kept over the restart, the memory read back matched byte for byte and the first content was put back"
+  },
+  "messages": {
+   "fields": ["text"],
+   "result": "2026-12-26, firmware V02.02.022: a message added; kept over the restart, the memory read back matched byte for byte and the first content was put back"
   }
  },
  "notes": [
   "The radio keeps its channels without gaps: only the next number can be added and only the last one cleared. A new channel shows on the radio once a zone holds it.",
   "Channels 1-372 only: the sources disagree on where the radio keeps the names after 372. They also disagree on the place of channel 85, which is reported but never written, so channels can be added up to 84.",
-  "The layout comes from the projects under sources. On a radio with firmware V02.02.022, FM and DMR channels with CTCSS tones matched its display and a renamed channel was written, read back and restored. The settings, lists and VFOs come from the sources and agree with that radio's memory, but no change to them was tried on it. How a channel names its transmit contact is unconfirmed: the stored number is read as counted from 1. DCS tones and channels above 84 are unchecked too, so compare a backup with the display before the first write.",
+  "The layout comes from the projects under sources. On a radio with firmware V02.02.022, FM and DMR channels with CTCSS tones matched its display and a renamed channel was written, read back and restored. The settings, lists and VFOs come from the sources and agree with that radio's memory; tried_on_radio says which of them were written to it, with nothing else in its codeplug area changed. How a channel names its transmit contact is unconfirmed: the stored number is read as counted from 1. DCS tones and channels above 84 are unchecked too, so compare a backup with the display before the first write.",
   "Contacts are numbered as stored. A channel names its transmit contact by that number, group lists hold the DMR IDs themselves. Contact changes also rewrite the two tables by which the radio looks contacts up.",
   "Scan lists can be renamed and assigned to channels; their channels are shown only.",
   "A write sends whole 4 KB blocks, and a backup holds every one of them. Received and sent messages, call lists and recordings are neither in a backup nor sent.",

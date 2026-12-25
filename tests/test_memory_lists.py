@@ -102,7 +102,7 @@ LISTS = {
 def definition(**changes):
     raw = copy.deepcopy(RAW)
     raw["lists"] = copy.deepcopy(LISTS)
-    del raw["channels"]["extra"]                                # these name the radio's own lists
+    del raw["channels"]["extra"], raw["tried_on_radio"]         # these name the radio's own lists
     for path, value in changes.items():
         *way, last = path.split("__")
         place = raw["lists"]
@@ -298,6 +298,7 @@ def test_a_reference_that_only_some_modes_use(image):
     raw["lists"] = copy.deepcopy(LISTS)
     zone = {"label": "Zone", "kind": "number", "at": 0, "min": 0, "max": 255, "refers_to": "zones"}
     raw["channels"]["extra"] = {"zone": zone}
+    del raw["tried_on_radio"]                                   # it names fields of the radio's own lists
     named = {where for where in parse_definition(raw).dangling(image) if where.startswith("channel")}
     zone["refers_in"] = ["DMR"]
     limited = parse_definition(raw).dangling(image)
