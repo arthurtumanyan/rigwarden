@@ -75,12 +75,14 @@ class CloneProtocol:
 
     A protocol provides ``download(port) -> Download`` and
     ``upload(port, base, image, info) -> dict``. ``random_access`` tells whether single
-    blocks can be read and written; ``sleep`` is the pause function, replaced in tests."""
+    blocks can be read and written; ``sleep`` is the pause function, replaced in tests;
+    ``settle`` is how many seconds the radio is left alone between two transfers."""
 
     name = ""
     random_access = False
     default_baud = 9600
     timeout = 1.0
+    settle = 0.0
 
     def __init__(self, params: dict, image_size: int, sleep=time.sleep):
         self.baud = int(params.get("baud", self.default_baud))
@@ -201,6 +203,7 @@ class BaofengUv5r(CloneProtocol):
 
     name = "baofeng-uv5r"
     random_access = True
+    settle = 5.0   # a UV-82 did not answer a read begun right after another; after 5 s it did
     MAIN_END = 0x1800
     AUX_START, AUX_END = 0x1EC0, 0x2000
     IDENT_LEN = 8

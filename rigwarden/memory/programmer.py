@@ -19,6 +19,7 @@ from __future__ import annotations
 import secrets
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 
 from ..licence import Profile
@@ -86,6 +87,7 @@ class Programmer:
         self.sleep = sleep
         self.plans: dict[str, Plan] = {}
         self._radio_lock = threading.Lock()
+        self._settled_at: dict[str, float] = {}   # by port: when the next transfer may start
         for rig_id, link in self.links.items():
             if link.radio not in definitions:
                 raise DefinitionError(f"rig {rig_id}: no radio definition {link.radio!r}; "
@@ -99,6 +101,20 @@ class Programmer:
     def _protocol(self, link, definition: RadioDefinition):
         params = {**definition.protocol, "checked_firmware": link.firmware}
         return protocol_for(params, definition.image_size, self.sleep)
+
+    @contextmanager
+    def _transfer(self, link, protocol):
+        """The rig's port, open for one transfer, once the radio has settled after the last one."""
+        with self._radio_lock:
+            wait = self._settled_at.get(link.port, 0.0) - time.monotonic()
+            if wait > 0:
+                self.sleep(wait)
+            port = self.open_port(link.port, protocol.baud, protocol.timeout)
+            try:
+                yield port
+            finally:
+                port.close()
+                self._settled_at[link.port] = time.monotonic() + protocol.settle
 
     def _link(self, rig_id: str):
         try:
@@ -128,12 +144,8 @@ class Programmer:
         link = self._link(rig_id)
         definition = self.definitions[link.radio]
         protocol = self._protocol(link, definition)
-        with self._radio_lock:
-            port = self.open_port(link.port, protocol.baud, protocol.timeout)
-            try:
-                result = protocol.download(port)
-            finally:
-                port.close()
+        with self._transfer(link, protocol) as port:
+            result = protocol.download(port)
         try:
             definition.check_image(result.image)
         except DefinitionError as exc:
@@ -318,15 +330,12 @@ class Programmer:
         image, _, _ = self._image(plan.image)
         protocol = self._protocol(link, definition)
         self.discard(plan)
-        with self._radio_lock:
-            port = self.open_port(link.port, protocol.baud, protocol.timeout)
+        with self._transfer(link, protocol) as port:
             try:
                 result = protocol.upload(port, base, image, base_meta.get("info", {}))
             except ProtocolError as exc:
                 self.store.record("write_failed", plan.rig, plan.image, error=str(exc))
                 raise ProgrammingError(str(exc)) from exc
-            finally:
-                port.close()
         self.store.record("write", plan.rig, plan.image, base=plan.base)
         result.update(image=plan.image, changes=len(plan.changes), settings=len(plan.settings))
         if not result["verified"]:

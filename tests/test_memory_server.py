@@ -297,3 +297,29 @@ def test_store_keeps_every_origin(tmp_path):
     assert radio["info"] == {"fw": "1"} and "read_from_radio" in radio and radio["id"] == plan["id"]
     assert store.load(plan["id"])[1]["source"] == "radio"
     assert store.save(b"abc", {"radio": "r", "source": "plan"})["source"] == "radio"
+
+
+@pytest.mark.parametrize("refuse", [(), (0x7F0,)])
+def test_uv82_is_left_alone_between_transfers(tmp_path, refuse):
+    memory = {"radio": "baofeng-uv-82", "port": "/dev/uv82", "write": True, "firmware": "???????"}
+    radio = FakeUv5r(bytes(uv5r_memory(b"???????")), MAGIC_UV82, IDENT, refuse)
+    pauses = []
+
+    def sleep(seconds):
+        if seconds > 1:   # only a rested radio waits for the identification again
+            pauses.append(seconds)
+            radio.power_cycle()
+
+    station = Station(load_config(write_config(tmp_path, rigs=[{"id": "uv82", "memory": memory}])),
+                      WsjtxListener("127.0.0.1", 0), open_port=lambda path, baud, timeout: radio)
+    station.programmer.sleep = sleep
+    server = build_server(station)
+    first = ok(server, "memory_backup", {"rig_id": "uv82"})
+    assert pauses == []
+    assert ok(server, "memory_backup", {"rig_id": "uv82"})["image"] == first["image"]
+    plan = ok(server, "memory_plan", {"rig_id": "uv82", "changes": [{"number": 127, "freq_hz": 146_520_000}]})
+    error, result, _ = run(server, "memory_write", {"plan_id": plan["id"]}, type_code)
+    assert error == bool(refuse), result
+    after = ok(server, "memory_backup", {"rig_id": "uv82"})
+    assert (after["image"] == plan["image"]) == (not refuse)
+    assert len(pauses) == 3 and all(4 < seconds <= 5 for seconds in pauses)
