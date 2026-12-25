@@ -16,6 +16,7 @@ from rigwarden.memory.protocols import protocol_for
 DEFS = load_definitions((BUILTIN_DIR,))
 K5, UV5R, FT70 = DEFS["quansheng-uv-k5"], DEFS["baofeng-uv-5r"], DEFS["yaesu-ft70d"]
 UV82 = DEFS["baofeng-uv-82"]
+UV10R = DEFS["baofeng-uv-10r"]
 
 
 def blank(definition):
@@ -41,7 +42,8 @@ def record(definition, image, number, size=16):
 
 
 def test_builtin_definitions_load_with_their_protocols():
-    assert set(DEFS) >= {"quansheng-uv-k5", "baofeng-uv-5r", "baofeng-uv-82", "yaesu-ft70d"}
+    assert set(DEFS) >= {"quansheng-uv-k5", "baofeng-uv-5r", "baofeng-uv-82", "baofeng-uv-10r",
+                         "yaesu-ft70d"}
     for definition in DEFS.values():
         protocol_for(definition.protocol, definition.image_size)
         summary = definition.summary()
@@ -67,6 +69,15 @@ def test_uv82_record_matches_the_uv5r_but_names_keep_their_case():
     assert record(UV82, images["baofeng-uv-82"], 127) == record(UV5R, images["baofeng-uv-5r"], 127)
     assert UV82.decode(images["baofeng-uv-82"], 127).name == "Pmr1"
     assert UV5R.decode(images["baofeng-uv-5r"], 127).name == "PMR1"
+
+
+@pytest.mark.parametrize("power, stored, read_as_uv5r", [("High", 0, "High"), ("Mid", 1, "Low"), ("Low", 2, "stored 2")])
+def test_uv10r_stores_three_power_levels(power, stored, read_as_uv5r):
+    image = blank(UV10R)
+    UV10R.apply(image, 5, Channel(5, 145_500_000, "CALL", power=power))
+    assert record(UV10R, image, 5)[14] & 3 == stored
+    assert UV10R.decode(image, 5).power == power
+    assert UV5R.decode(image, 5).power == read_as_uv5r       # why the two versions need two definitions
 
 
 def test_uv5r_dcs_codes_and_tx_off():

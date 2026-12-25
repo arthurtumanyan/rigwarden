@@ -22,7 +22,7 @@ A normal session: `memory_backup`, `memory_channels`, `memory_plan`, `memory_wri
 
 To undo a write, or to put a radio back as it was, plan with `restore` and the image id of an earlier backup (`memory_backups`): `{"rig_id": "uv82", "restore": "c360b844e5c4"}`. Take a fresh `memory_backup` first, as for every plan. Everything rigwarden can write goes back, bytes nobody has documented included; calibration and band limits stay as the radio has them. A channel or VFO that transmits outside the licence profile does not stop a restore when the backup holds it like that: the plan warns about it instead. A backup read with another firmware version is refused.
 
-A UV-82 did not answer a read that began right after another one, so on the UV-5R and UV-82 rigwarden leaves 5 seconds between two transfers. `memory_verify` straight after `memory_write` takes that much longer.
+A UV-82 did not answer a read that began right after another one, so on the UV-5R, UV-82 and UV-10R rigwarden leaves 5 seconds between two transfers. `memory_verify` straight after `memory_write` takes that much longer.
 
 Without the server, `python -m rigwarden radio-read yaesu-ft70d /dev/serial/by-id/usb-26aa_001b_000000000000-if00 ft70d.img` reads a radio into a CHIRP .img file and lists its channels. It only reads. A read that fails its checksum is taken once more (press BAND again on the FT-70D) before the command gives up.
 
@@ -48,7 +48,9 @@ A UV-82 and a UV-82HP answer alike and differ in how they store power, so only a
  "memory": {"radio": "baofeng-uv-82", "port": "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0", "write": false, "firmware": "???????"}}
 ```
 
-It vouches for that one radio. Another radio on the same cable needs its own check and its own rig entry.
+A UV-10R needs the same check. It is sold with two and with three power levels, and versions such as `HN5RV011` are found on radios of either kind. `baofeng-uv-10r` is for the kind whose menu 2 offers HIGH, MID and LOW: set `"firmware": "HN5RV011"` (or whatever `memory_backup` shows) once you have seen all three.
+
+`firmware` vouches for that one radio. Another radio on the same cable needs its own check and its own rig entry.
 
 ## Settings
 
@@ -81,7 +83,7 @@ What each image holds:
 
 | Definition | Settings | In a channel's `extra` | Read only | Not edited yet |
 | --- | --- | --- | --- | --- |
-| baofeng-uv-5r, baofeng-uv-82 | menu, both VFOs, DTMF and PTT-ID codes, power-on text | busy lock, PTT-ID | band limits, squelch thresholds, firmware texts | FM preset, DTMF control codes |
+| baofeng-uv-5r, baofeng-uv-82, baofeng-uv-10r | menu, both VFOs, DTMF and PTT-ID codes, power-on text | busy lock, PTT-ID | band limits, squelch thresholds, firmware texts | FM preset, DTMF control codes |
 | quansheng-uv-k5 | menu, side keys, scan lists, DTMF codes and contacts, FM presets, power-on text; the 14 VFOs as special channels | busy lock, reverse, PTT-ID, DTMF decoding, step, scan lists | transmit bands, scrambler | power-on password, calibration |
 | yaesu-ft70d | set mode, digital, scan, DTMF memories, priority channel, password; the 24 banks as a list; home, skip search and PMS channels as special channels | AMS or fixed mode, RF squelch, attenuator, bell, clock shift, name display, step, scan type, PR frequency | | VFO states, P1 and P2 keys, the reverse tone, pager and similar squelch types of a channel |
 | anytone-d878uv2 | menu, keys, tones, both VFOs, APRS, alarms, DTMF, 2-tone and 5-tone codes, FM broadcast, power-on text and password; 21 lists: zones, scan lists, contacts, group lists, own IDs, roaming, messages, hot keys and more | DMR contact, colour code, time slot, ID, lists, APRS, signalling and flags | encryption, and the times whose unit is not certain | VFO tones; not in the image at all: encryption keys, call sign database, pictures, and the block with the frequency range, serial number and test mode |
@@ -93,6 +95,7 @@ On a UV-5R with firmware before BFB291, voice prompts, tuning steps, squelch thr
 | Radio | Written to a real radio | Only tried on a simulated radio |
 | --- | --- | --- |
 | UV-82 | receive-only channel 127 added and cleared; squelch and the first power-on line changed and restored; every read-back matched byte for byte. Whether the radio then behaved accordingly was not checked | shifts, tones and power of a channel; the other settings, among them VFO tones |
+| UV-10R | firmware HN5RV011: channel 127 added, receive only at Mid power, and squelch changed; the old memory put back. Every read-back matched byte for byte. The radio's screen and its behaviour were not checked | channels at High or Low power or that transmit, tones, the other settings, among them VFO tones |
 | FT-70D | channel 900 added (frequency and name) and cleared; the memory read back matched byte for byte | the other channel fields, settings, banks, skip search, PMS and home channels. They read sensibly from a real radio's memory |
 | UV-5R | nothing | everything |
 | UV-K5 | nothing | everything |
@@ -108,7 +111,7 @@ On a UV-5R with firmware before BFB291, voice prompts, tuning steps, squelch thr
 3. The plan was not made from the rig's latest backup.
 4. The operator does not type the code shown with the changes. The client asks through MCP elicitation; a client that cannot ask gets an error, and nothing is written. A wrong code or a decline discards the plan.
 
-The protocols add their own checks. Where single blocks can be read (UV-K5, UV-5R, UV-82, D878UVII), only what the change needs is written, it is read first and must still match the backup, and bytes outside the writable area (calibration, transmit limits) are never sent. The UV-K5 is read back after writing. The UV-K5 and the UV-82 are written only when their firmware version is one the definition knows, or for the UV-82 one the operator vouched for in `memory.firmware`. The FT-70D takes a whole image, so its marker and checksums must be right.
+The protocols add their own checks. Where single blocks can be read (UV-K5, UV-5R, UV-82, UV-10R, D878UVII), only what the change needs is written, it is read first and must still match the backup, and bytes outside the writable area (calibration, transmit limits) are never sent. The UV-K5 is read back after writing. The UV-K5, the UV-82 and the UV-10R are written only when their firmware version is one the definition knows, or for the UV-82 and UV-10R one the operator vouched for in `memory.firmware`. The FT-70D takes a whole image, so its marker and checksums must be right.
 
 The D878UVII stores what it was sent only when it restarts, and drops it when a block is read after the first write. It replaces a bank of its memory (128 KB) as a whole: what was not sent again is erased. So rigwarden reads each bank that a change touches, sends it back complete, parts it does not know included, and leaves the check to `memory_verify`. This write has not been proven on a radio yet, so it is refused unless `memory.firmware` holds the version that `memory_backup` shows (`V100` so far). Before that, take a copy of the radio with AnyTone's own software as well.
 
@@ -121,6 +124,7 @@ The DM-1702 is checked, written and read back block by block as well, but in who
 | quansheng-uv-k5 | Quansheng UV-K5 (stock firmware) | quansheng-k5 | 1-200 | Turn the radio on before plugging in the cable |
 | baofeng-uv-5r | Baofeng UV-5R | baofeng-uv5r | 0-127 | Plug in the cable, then turn the radio on |
 | baofeng-uv-82 | Baofeng UV-82, UV-82C | baofeng-uv5r | 0-127 | As the UV-5R; a UV-82HP can be read but not written |
+| baofeng-uv-10r | Baofeng UV-10R with HIGH, MID and LOW | baofeng-uv5r | 0-127 | As the UV-5R; written only with `memory.firmware` set after checking menu 2 |
 | baofeng-dm1702 | Baofeng DM-1702 | baofeng-dm1702 | 1-372 | Existing channels only: FM in full, DMR renamed and retuned; channel 85 is left alone; not checked on a radio yet |
 | yaesu-ft70d | Yaesu FT-70D | yaesu-clone | 1-900 | ADMS mode; the radio starts each transfer: BAND to send, MODE to receive |
 | anytone-d878uv2 | AnyTone AT-D878UVII | anytone | 1-4000 | Channels, lists and settings; a new DMR channel must name its contact, ID, colour code and time slot. The radio restarts when a transfer ends. Reads checked on a radio; writes refused until proven on one |

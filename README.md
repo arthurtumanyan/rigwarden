@@ -51,7 +51,7 @@ Any rig with a Hamlib backend works through rigctld; what it supports is read fr
 
 ## Memory programming
 
-Radios with a programming cable (UV-K5, UV-5R, UV-82, FT-70D, AT-D878UVII so far) can be backed up, edited and written through a `memory` block on their rig entry. Writes are off until `memory.write` is true, every channel, changed VFO and changed list entry that can transmit must fit the licence profile, band limits and calibration are read only, and the operator confirms each write by typing a code. Radios are JSON definitions; `python -m rigwarden radio-new` and `radio-check` help add one. See `RADIOS.md`.
+Radios with a programming cable (UV-K5, UV-5R, UV-82, UV-10R, FT-70D, AT-D878UVII so far) can be backed up, edited and written through a `memory` block on their rig entry. Writes are off until `memory.write` is true, every channel, changed VFO and changed list entry that can transmit must fit the licence profile, band limits and calibration are read only, and the operator confirms each write by typing a code. Radios are JSON definitions; `python -m rigwarden radio-new` and `radio-check` help add one. See `RADIOS.md`.
 
 The Baofeng DM-1702 is defined too, but not checked on a radio yet: its existing channels can be edited, not added or cleared.
 

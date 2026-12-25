@@ -14,7 +14,7 @@ from rigwarden.memory.protocols import protocol_for
 from rigwarden.server import Station, build_server
 from rigwarden.wsjtx import WsjtxListener
 from tests.radio_fakes import FakeFt70, FakeUv5r
-from tests.test_memory_definitions import DEFS, FT70, K5, UV5R, UV82, blank
+from tests.test_memory_definitions import DEFS, FT70, K5, UV10R, UV5R, UV82, blank
 from tests.test_memory_protocols import IDENT, MAGIC_UV82, uv5r_memory
 from tests.test_memory_server import ok, run, type_code, write_config
 
@@ -87,6 +87,13 @@ def test_older_uv5r_firmware_leaves_out_what_it_stores_elsewhere(version, known)
     assert ("not documented" in " ".join(UV5R.write_settings(image, {"voice": "off"}))) is not known
 
 
+def test_uv10r_vfo_power_levels():
+    image = blank(UV10R)
+    image[0xF10:0xF28] = bytes(0x18)
+    assert written(UV10R, {"vfo_a_power": "Low"}, image) == {0xF27: 2}
+    assert UV10R.setting_values(image)["vfo_a_power"] == {"value": "Low"}
+
+
 def test_ft70_settings_keep_both_copies_and_their_sums():
     image = blank(FT70)
     FT70.apply(image, 7, Channel(7, 145_500_000, power="Low"))
@@ -108,7 +115,7 @@ def test_ft70_untouched_blocks_keep_their_sums():
 
 
 def test_code_characters_follow_the_firmware():
-    for definition in (UV5R, UV82):
+    for definition in (UV5R, UV82, UV10R):
         image = blank(definition)
         image[6200:6207] = b"HN5RV01"
         assert written(definition, {"ptt_id_code_1": "9AD*#", "alarm_code": "1B#"}, image) == {

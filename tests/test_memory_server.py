@@ -17,7 +17,7 @@ from rigwarden.wsjtx import WsjtxListener
 from tests.conftest import US_PROFILE
 from tests.radio_fakes import FakeFt70, FakeK5, FakeUv5r
 from tests.test_memory_definitions import FT70, K5, blank
-from tests.test_memory_protocols import IDENT, MAGIC_UV82, uv5r_memory
+from tests.test_memory_protocols import IDENT, MAGIC_291, MAGIC_UV82, uv5r_memory
 
 
 def write_config(tmp_path, **changes):
@@ -246,24 +246,26 @@ def test_ft70_write_then_verify(tmp_path):
     assert error and "no programming cable" in reason
 
 
-@pytest.mark.parametrize("vouched, version, written", [
-    (None, b"???????", False),
-    ("???????", b"???????", True),
-    ("???????", b"N82-3", False),               # an HP that does report its version
-    ("N82-3X", b"N82-3", False),                # the whole version must match
+@pytest.mark.parametrize("model, magic, vouched, version, written", [
+    ("uv-82", MAGIC_UV82, None, b"???????", False),
+    ("uv-82", MAGIC_UV82, "???????", b"???????", True),
+    ("uv-82", MAGIC_UV82, "???????", b"N82-3", False),     # an HP that does report its version
+    ("uv-82", MAGIC_UV82, "N82-3X", b"N82-3", False),      # the whole version must match
+    ("uv-10r", MAGIC_291, None, b"HN5RV011", False),       # found with two and with three power levels
+    ("uv-10r", MAGIC_291, "HN5RV011", b"HN5RV011", True),
 ])
-def test_uv82_with_a_hidden_version_needs_the_operators_word(tmp_path, vouched, version, written):
-    memory = {"radio": "baofeng-uv-82", "port": "/dev/uv82", "write": True}
+def test_a_version_shared_by_two_models_needs_the_operators_word(tmp_path, model, magic, vouched, version, written):
+    memory = {"radio": f"baofeng-{model}", "port": "/dev/ht", "write": True}
     if vouched is not None:
         memory["firmware"] = vouched
-    radio = FakeUv5r(bytes(uv5r_memory(version)), MAGIC_UV82, IDENT)
-    station = Station(load_config(write_config(tmp_path, rigs=[{"id": "uv82", "memory": memory}])),
+    radio = FakeUv5r(bytes(uv5r_memory(version)), magic, IDENT)
+    station = Station(load_config(write_config(tmp_path, rigs=[{"id": "ht", "memory": memory}])),
                       WsjtxListener("127.0.0.1", 0), open_port=lambda path, baud, timeout: radio)
     station.programmer.sleep = lambda seconds: None
     server = build_server(station)
-    backup = ok(server, "memory_backup", {"rig_id": "uv82"})
+    backup = ok(server, "memory_backup", {"rig_id": "ht"})
     assert backup["info"]["firmware_supported"] is written
-    plan = ok(server, "memory_plan", {"rig_id": "uv82", "changes": [
+    plan = ok(server, "memory_plan", {"rig_id": "ht", "changes": [
         {"number": 1, "freq_hz": 146_520_000, "name": "Call"}]})
     radio.power_cycle()
     error, result, _ = run(server, "memory_write", {"plan_id": plan["id"]}, type_code)
