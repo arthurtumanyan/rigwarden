@@ -75,7 +75,7 @@ What each image holds:
 
 On a UV-5R with firmware before BFB291, voice prompts, tuning steps, squelch thresholds and band limits are stored differently and are left out.
 
-What has been tried on a radio so far: channel writes on the UV-82 and the FT-70D. The FT-70D settings were also read from a real radio's image, where the values, the spare copies and their sums agree. Every settings write, and everything on the UV-5R, UV-K5 and D878UVII, has only been tried on a simulated radio.
+What has been tried on a radio so far: channel writes on the UV-82 and the FT-70D. On the UV-82 two settings, the squelch level and the first power-on line, were also written, read back exactly and restored to the first backup byte for byte; whether the radio then behaved accordingly was not checked. The FT-70D settings were also read from a real radio's image, where the values, the spare copies and their sums agree. Settings writes on every other radio, and everything on the UV-5R, UV-K5 and D878UVII, have only been tried on a simulated radio.
 
 ## What stops a write
 
