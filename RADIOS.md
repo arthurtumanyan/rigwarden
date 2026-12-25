@@ -65,6 +65,7 @@ Fields that belong to one channel (busy lock, PTT-ID, DMR colour code and time s
 Some radios keep channels outside the numbered ones. They have a name instead of a number, follow the numbered ones in `memory_channels`, and are planned the same way, licence check included: `{"number": "Home7", "freq_hz": 145500000}`. `memory_radios` lists them as `special_channels`:
 
 - **FT-70D**: `Skip901` to `Skip999` (frequencies the scan passes over), `L1`, `U1` to `L50`, `U50` (limits of the programmable memory scan) and `Home1` to `Home12` (one per band, never empty). The licence check covers the whole signal, so a scan limit right on a band edge is refused; put it inside the band.
+- **DM-1702**: `VFO1`, `VFO2`.
 - **UV-K5, UV-K6**: `F1A`, `F1B` to `F7A`, `F7B`, the VFOs A and B on each band. Each stays inside its band.
 
 The banks of the FT-70D are the list `banks` (`memory_lists`): `{"lists": {"banks": {"1": {"name": "LOCAL", "members": [5, 12, 13]}}}}` in a plan names bank 1 and makes these its members, in no particular order. A memory in a bank can be cleared in the same plan that takes it out of the bank. The setting `priority_channel` takes a memory number, a scan limit such as `"L1"`, or null.
@@ -85,6 +86,7 @@ What each image holds:
 | --- | --- | --- | --- | --- |
 | baofeng-uv-5r, baofeng-uv-82, baofeng-uv-10r | menu, both VFOs, DTMF and PTT-ID codes, power-on text | busy lock, PTT-ID | band limits, squelch thresholds, firmware texts | FM preset, DTMF control codes |
 | quansheng-uv-k5 | menu, side keys, scan lists, DTMF codes and contacts, FM presets, power-on text; the 14 VFOs as special channels | busy lock, reverse, PTT-ID, DTMF decoding, step, scan lists | transmit bands, scrambler | power-on password, calibration |
+| baofeng-dm1702 | radio name and DMR ID, display, audio, side keys, DTMF PTT ID; lists: zones, contacts, group lists, messages, scan list names; the two VFOs as special channels | contact, color code, time slot, group list, scan list, tight squelch | channels of a scan list, encryption | emergency systems, encryption keys, lone worker, GPS systems, calibration |
 | yaesu-ft70d | set mode, digital, scan, DTMF memories, priority channel, password; the 24 banks as a list; home, skip search and PMS channels as special channels | AMS or fixed mode, RF squelch, attenuator, bell, clock shift, name display, step, scan type, PR frequency | | VFO states, P1 and P2 keys, the reverse tone, pager and similar squelch types of a channel |
 | anytone-d878uv2 | menu, keys, tones, both VFOs, APRS, alarms, DTMF, 2-tone and 5-tone codes, FM broadcast, power-on text and password; 21 lists: zones, scan lists, contacts, group lists, own IDs, roaming, messages, hot keys and more | DMR contact, colour code, time slot, ID, lists, APRS, signalling and flags | encryption, and the times whose unit is not certain | VFO tones; not in the image at all: encryption keys, call sign database, pictures, and the block with the frequency range, serial number and test mode |
 
@@ -99,7 +101,7 @@ On a UV-5R with firmware before BFB291, voice prompts, tuning steps, squelch thr
 | FT-70D | channel 900 added (frequency and name) and cleared; the memory read back matched byte for byte | the other channel fields, settings, banks, skip search, PMS and home channels. They read sensibly from a real radio's memory |
 | UV-5R | nothing | everything |
 | UV-K5, UV-K6 | nothing: a UV-K6 with firmware 2.01.36 was read, and its channels, VFOs and settings fit the definition | everything |
-| DM-1702 | firmware V02.02.022: channel 14 renamed and restored; the memory read back matched byte for byte | frequencies, tones and every other field of a channel |
+| DM-1702 | firmware V02.02.022: channel 14 renamed and restored; the memory read back matched byte for byte | every other field of a channel, new channels, settings, VFOs, zones, contacts, group lists, scan list names and messages. They read sensibly from that radio's memory; how a channel names its transmit contact is unconfirmed |
 | D878UVII | nothing: on 2026-12-25 the radio confirmed a write and did not store it | everything |
 
 `tried_on_radio` in each definition holds this record, field by field, and `memory_radios` shows it with `not_tried_on_radio`, the kinds nobody has tried at all. A plan that writes any other field or setting carries a warning that names it, and the operator sees it above the code that confirms the write. It is not refused: take a fresh backup, write one small change first, and check the radio before going on.
@@ -125,7 +127,7 @@ The DM-1702 is checked, written and read back block by block as well, but in who
 | baofeng-uv-5r | Baofeng UV-5R | baofeng-uv5r | 0-127 | Plug in the cable, then turn the radio on |
 | baofeng-uv-82 | Baofeng UV-82, UV-82C | baofeng-uv5r | 0-127 | As the UV-5R; a UV-82HP can be read but not written |
 | baofeng-uv-10r | Baofeng UV-10R with HIGH, MID and LOW | baofeng-uv5r | 0-127 | As the UV-5R; written only with `memory.firmware` set after checking menu 2 |
-| baofeng-dm1702 | Baofeng DM-1702 | baofeng-dm1702 | 1-372 | Existing channels only: FM in full, DMR renamed and retuned; channel 85 is left alone; not checked on a radio yet |
+| baofeng-dm1702 | Baofeng DM-1702 | baofeng-dm1702 | 1-372 | Channels are kept without gaps and can be added up to 84; channel 85 is left alone; read and a rename checked on V02.02.022 |
 | yaesu-ft70d | Yaesu FT-70D | yaesu-clone | 1-900 | ADMS mode; the radio starts each transfer: BAND to send, MODE to receive |
 | anytone-d878uv2 | AnyTone AT-D878UVII | anytone | 1-4000 | Channels, lists and settings; a new DMR channel must name its contact, ID, colour code and time slot. The radio restarts when a transfer ends. Reads checked on a radio; writes refused until proven on one |
 
@@ -210,4 +212,4 @@ The `baofeng-uv5r` protocol takes `idents` (identification magics, tried in orde
 
 The `anytone` protocol takes `models` (as the radio identifies itself) and `segments`: each part of the radio's memory kept in the image, a plain block (`size`) or `count` items of `item_size` bytes (`item_step` apart in the radio unless that is their size, `per_bank` of them to a bank, banks `bank_stride` apart), and `writable` for the segments a write may change. `enabled_by` names the segment that says which entries are in use: a bitmap, or with `flag_bits` 8 a byte for each, where `flag_value` (default 1) means in use; an item holds `entries` of them (default 1). With `packed` the items are a table without gaps, as long as the number of entries in use and one more. `write_versions` lists the versions, as the radio identifies itself, that writing has been proven on; any other is written only when `memory.firmware` names it.
 
-The `baofeng-dm1702` protocol takes `blocks`: the IDs of the radio's 4 KB codeplug blocks in image order, null where the image has none (the radio keeps a block at any address and its ID in the block's last byte); `writable`: the IDs a write may change; and `write_firmware`: the beginnings of the firmware versions it may write to.
+The `baofeng-dm1702` protocol takes `blocks`: the IDs of the radio's 4 KB codeplug blocks in image order, null where the image has none (the radio keeps a block at any address and its ID in the block's last byte); `required`: the IDs without which a radio is refused; `writable`: the IDs a write may change; and `write_firmware`: the beginnings of the firmware versions it may write to.

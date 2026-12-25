@@ -17,6 +17,7 @@ from rigwarden.wsjtx import WsjtxListener
 from tests.conftest import US_PROFILE
 from tests.radio_fakes import FakeFt70, FakeK5, FakeUv5r
 from tests.test_memory_definitions import FT70, K5, blank
+from tests.test_memory_dm1702 import codeplug, radio
 from tests.test_memory_protocols import IDENT, MAGIC_291, MAGIC_UV82, uv5r_memory
 
 
@@ -156,6 +157,33 @@ def test_licence_and_radio_problems_block_the_write(setup):
     assert "power must be one of" in text
     error, reason, _ = run(server, "memory_write", {"plan_id": plan["id"]}, type_code)
     assert error and "has problems" in reason
+
+
+@pytest.fixture
+def dm1702(tmp_path):
+    port, _ = radio(codeplug(22))
+    config = write_config(tmp_path, rigs=[{"id": "dm", "name": "DM-1702", "memory": {
+        "radio": "baofeng-dm1702", "port": "usb:0483:5780", "write": True}}])
+    station = Station(load_config(config), WsjtxListener("127.0.0.1", 0), open_port=lambda path, baud, timeout: port)
+    return build_server(station)
+
+
+def test_a_backup_is_put_back(dm1702):
+    first = ok(dm1702, "memory_backup", {"rig_id": "dm"})["image"]
+    plan = ok(dm1702, "memory_plan", {
+        "rig_id": "dm", "changes": [{"number": 1, "name": "NOAA"},
+                                    {"number": 23, "freq_hz": 162_550_000, "duplex": "off", "name": "WX2"}],
+        "settings": {"squelch_fm": 3}, "lists": {"zones": {"2": {"channels_a": [1, 23]}}}})
+    assert plan["writable"], plan["problems"]
+    error, result, _ = run(dm1702, "memory_write", {"plan_id": plan["id"]}, type_code)
+    assert not error, result
+    ok(dm1702, "memory_verify", {"rig_id": "dm", "image_id": plan["image"]})
+
+    back = ok(dm1702, "memory_plan", {"rig_id": "dm", "restore": first})
+    assert back["writable"] and back["image"] == first
+    error, result, asked = run(dm1702, "memory_write", {"plan_id": back["id"]}, type_code)
+    assert not error and f"Write backup {first} ({back['bytes_changed']} bytes differ)" in asked[0]
+    assert ok(dm1702, "memory_backup", {"rig_id": "dm"})["image"] == first
 
 
 def test_write_disabled_and_stale_plans(setup):

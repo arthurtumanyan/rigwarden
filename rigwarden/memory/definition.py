@@ -462,6 +462,8 @@ class RadioDefinition:
             part.apply(image, number, channel)
             return
         index = self._index(number)
+        if str(number) in self.spec.get("locked", {}):
+            raise ChannelError(f"channel {number}: {self.spec['locked'][str(number)]}")
         old = None if self.is_empty(image, index) else self.decode(image, number)
         if channel is None:
             referenced = [] if old is None else self.references_to(image, number)

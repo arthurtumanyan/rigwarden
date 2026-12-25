@@ -102,6 +102,7 @@ LISTS = {
 def definition(**changes):
     raw = copy.deepcopy(RAW)
     raw["lists"] = copy.deepcopy(LISTS)
+    del raw["channels"]["extra"]                                # these name the radio's own lists
     for path, value in changes.items():
         *way, last = path.split("__")
         place = raw["lists"]

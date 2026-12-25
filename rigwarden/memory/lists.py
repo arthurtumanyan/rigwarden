@@ -31,7 +31,7 @@ from .settings import SettingError, SettingField, parse_fields
 
 CHANNELS = "channels"
 MEMBER_KEYS = {"kind", "label", "of", "numbers", "table", "at", "size", "stride", "endian", "max", "add", "end",
-               "count_at", "free", "keep_mask", "shown", "note", "read_only"}
+               "count_at", "free", "keep_mask", "shown", "note", "read_only", "needed"}
 USED = ({"count"}, {"bitmap"}, {"flags"}, {"unless"}, {"always"})
 ORDERS = {"sorted": {"at", "size", "by", "free"}, "kept": {"at", "size", "free"},
           "keys": {"at", "size", "by", "flag"}, "chain": {"at", "stride", "next", "number"}}
