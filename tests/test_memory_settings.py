@@ -10,7 +10,7 @@ from rigwarden.config import load_config
 from rigwarden.memory.channel import Channel, ChannelError
 from rigwarden.memory.definition import BUILTIN_DIR, DefinitionError, parse_definition, roundtrip
 from rigwarden.memory.programmer import tx_verdict
-from rigwarden.memory.protocols import BaofengUv5r, protocol_for
+from rigwarden.memory.protocols import protocol_for
 from rigwarden.server import Station, build_server
 from rigwarden.wsjtx import WsjtxListener
 from tests.radio_fakes import FakeFt70, FakeUv5r
@@ -199,11 +199,11 @@ def test_every_setting_stays_inside_its_own_bytes(definition):
 def test_settings_do_not_overlap_and_can_be_written_by_the_protocol(definition):
     owners = {}
     protocol = protocol_for(definition.protocol, definition.image_size)
-    writable = set(range(definition.image_size))
-    if definition is K5:
-        writable = set(range(protocol.write_limit))
-    elif isinstance(protocol, BaofengUv5r):
-        writable = {protocol.to_image(a) for low, high in protocol.write_ranges for a in range(low, high)}
+    writable = {at for start, stop in protocol.write_areas() for at in range(start, stop)}
+    for part in (definition, *definition.sets):
+        for table in part.tables.values():
+            for index in range(part.count if table.stride else 0):
+                assert set(range(table.start(index), table.start(index) + table.stride)) <= writable
     for name, item in definition.settings.items():
         spec = item.spec
         mask = ((1 << spec.get("width", 8)) - 1) << spec.get("shift", 0)

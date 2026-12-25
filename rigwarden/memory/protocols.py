@@ -147,6 +147,10 @@ class CloneProtocol:
         self.image_size = image_size
         self.sleep = sleep
 
+    def write_areas(self) -> list[tuple[int, int]]:
+        """The parts of an image (start, stop) that an upload may change."""
+        return [(0, self.image_size)]
+
     def _exchange(self, port, data: bytes, count: int, what: str) -> bytes:
         port.write(data)
         return _read_exact(port, count, what)
@@ -167,6 +171,9 @@ class QuanshengK5(CloneProtocol):
         self.block = int(params.get("block", 128))
         self.write_limit = int(params["write_limit"])
         self.prefixes = tuple(params["firmware_prefixes"])
+
+    def write_areas(self) -> list[tuple[int, int]]:
+        return [(0, self.write_limit)]
 
     @classmethod
     def obfuscate(cls, data: bytes) -> bytes:
@@ -276,6 +283,10 @@ class BaofengUv5r(CloneProtocol):
         self.firmware_markers = tuple(params.get("firmware_markers", ()))
         self.checked_firmware = params.get("checked_firmware", "")
         self.write_ranges = [tuple(r) for r in params["write_ranges"]]
+
+    def write_areas(self) -> list[tuple[int, int]]:
+        return [(self.to_image(addr), self.to_image(addr) + 0x10)
+                for low, high in self.write_ranges for addr in range(low, high, 0x10)]
 
     def to_image(self, addr: int) -> int:
         if addr < self.MAIN_END:
@@ -508,6 +519,9 @@ class Anytone(CloneProtocol):
                 raise ProtocolError(f"segment {seg.name} is not aligned to {self.BLOCK} bytes")
         self._by_name = names
 
+    def write_areas(self) -> list[tuple[int, int]]:
+        return [(seg.image, seg.image + seg.length) for seg in self.segments if seg.writable]
+
     def _enter(self, port) -> dict:
         if self._exchange(port, b"PROGRAM", 3, "program mode") != b"QX\x06":
             raise ProtocolError("the radio did not enter program mode")
@@ -627,6 +641,10 @@ class BaofengDm1702(CloneProtocol):
             raise ProtocolError("protocol blocks do not add up to the image size")
         if not self.writable <= set(self.blocks):
             raise ProtocolError("a writable block is not in the image")
+
+    def write_areas(self) -> list[tuple[int, int]]:
+        return [(number * self.SECTOR, (number + 1) * self.SECTOR)
+                for number, block in enumerate(self.blocks) if block in self.writable]
 
     def _acknowledge(self, port, what: str) -> None:
         if self._exchange(port, self.ACK, 1, what) != self.ACK:

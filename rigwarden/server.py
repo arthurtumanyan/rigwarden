@@ -392,6 +392,13 @@ def build_server(station: Station) -> MCPServer:
 
     @server.tool()
     @audited
+    def memory_backups(rig_id: str) -> dict:
+        """Every backup read from a radio, the newest first, with the time it was last read. The image
+        ids work in the other memory tools; memory_plan can put a backup back with restore."""
+        return station.programmer.backups(rig_id)
+
+    @server.tool()
+    @audited
     def memory_channels(image_id: str, first: int = 0, last: int = 0) -> dict:
         """The used channels of a stored image, optionally only numbers first to last. Without a
         range the special channels follow, with a name as their number (home channels, scan
@@ -426,7 +433,8 @@ def build_server(station: Station) -> MCPServer:
     @server.tool()
     @audited
     def memory_plan(rig_id: str, changes: list[dict] | None = None, clear: list[int | str] | None = None,
-                    chirp_csv: str = "", settings: dict | None = None, lists: dict | None = None) -> dict:
+                    chirp_csv: str = "", settings: dict | None = None, lists: dict | None = None,
+                    restore: str = "") -> dict:
         """Plan edits of channels, settings and lists on the rig's latest backup; nothing is sent to the radio.
 
         changes: channel objects with number (or the name of a special channel) and any of freq_hz,
@@ -438,9 +446,12 @@ def build_server(station: Station) -> MCPServer:
         setting name, as memory_settings lists them. lists: list entries by list name and number,
         such as {"zones": {"3": {"name": "X", "channels": [1, 2]}, "4": null}}; fields left out keep
         their value, an unused number adds an entry and null removes one. A channel or entry that
-        something still names cannot go. The answer lists every change, the transmit verdict of each
+        something still names cannot go. restore: the image id of an earlier backup (memory_backups)
+        to put back whole; other changes then go on top of it. Calibration and band limits stay as
+        the radio has them. The answer lists every change, the transmit verdict of each
         changed channel under the licence profile, and problems that block writing."""
-        return station.programmer.plan(rig_id, changes or [], clear or [], chirp_csv, settings or {}, lists or {})
+        return station.programmer.plan(rig_id, changes or [], clear or [], chirp_csv, settings or {}, lists or {},
+                                       restore)
 
     def ask_operator(plan_id: str) -> Elicit[WriteConfirmation]:
         # Runs before memory_write itself; a refused write stops here, before the operator is asked.

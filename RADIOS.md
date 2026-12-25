@@ -8,16 +8,19 @@ Handhelds without CAT usually have a programming cable that reads and writes the
 | --- | --- |
 | memory_radios | Radio definitions, rigs with a programming cable, write switch and latest backup of each |
 | memory_backup | Read a radio's memory into a stored image |
+| memory_backups | Every backup of a radio, newest first |
 | memory_channels | Used channels of an image |
 | memory_settings | Settings of an image (menu settings, VFOs, DTMF codes, texts) with the values each takes |
 | memory_lists | Lists of an image beside its channels (zones, scan lists, contacts, messages), on radios whose definition has them |
-| memory_plan | Edits on the latest backup: channel changes, clears, CHIRP CSV rows, settings and list entries; nothing is sent |
+| memory_plan | Edits on the latest backup: channel changes, clears, CHIRP CSV rows, settings and list entries, or an earlier backup put back; nothing is sent |
 | memory_write | Write a plan after the operator confirms it |
 | memory_verify | Read the radio back after a write and compare it byte for byte with the written image |
 | memory_diff | Channel, setting and list differences between two images |
 | memory_export | An image as a CHIRP .img file on the host, or as CHIRP CSV text |
 
 A normal session: `memory_backup`, `memory_channels`, `memory_plan`, `memory_write`, then `memory_verify` with the written image. Radios that do not confirm the data they receive (the FT-70D) report `verified: false` from `memory_write`; only `memory_verify` shows what they hold.
+
+To undo a write, or to put a radio back as it was, plan with `restore` and the image id of an earlier backup (`memory_backups`): `{"rig_id": "uv82", "restore": "c360b844e5c4"}`. Take a fresh `memory_backup` first, as for every plan. Everything rigwarden can write goes back, bytes nobody has documented included; calibration and band limits stay as the radio has them. A channel or VFO that transmits outside the licence profile does not stop a restore when the backup holds it like that: the plan warns about it instead. A backup read with another firmware version is refused.
 
 A UV-82 did not answer a read that began right after another one, so on the UV-5R and UV-82 rigwarden leaves 5 seconds between two transfers. `memory_verify` straight after `memory_write` takes that much longer.
 

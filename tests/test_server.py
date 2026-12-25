@@ -24,7 +24,7 @@ EXPECTED_TOOLS = {
     "recent_decodes", "space_weather", "log_add", "log_query", "log_export_adi",
     "log_import_adi", "audit_tail", "contest_list", "contest_start", "contest_stop",
     "contest_check", "contest_score", "log_export_cabrillo", "memory_radios", "memory_backup", "memory_lists",
-    "memory_channels", "memory_settings", "memory_diff", "memory_plan", "memory_write", "memory_verify",
+    "memory_backups", "memory_channels", "memory_settings", "memory_diff", "memory_plan", "memory_write", "memory_verify",
     "memory_export",
 }
 
