@@ -14,7 +14,7 @@ from rigwarden.memory.protocols import BaofengUv5r, protocol_for
 from rigwarden.server import Station, build_server
 from rigwarden.wsjtx import WsjtxListener
 from tests.radio_fakes import FakeFt70, FakeUv5r
-from tests.test_memory_definitions import DEFS, FT70, K5, UV5R, UV82, blank
+from tests.test_memory_definitions import DEFS, FT70, K5, UV10R, UV5R, UV82, blank
 from tests.test_memory_protocols import IDENT, MAGIC_UV82, uv5r_memory
 from tests.test_memory_server import ok, run, type_code, write_config
 
@@ -80,6 +80,17 @@ def test_older_uv5r_firmware_leaves_out_what_it_stores_elsewhere(version, known)
     for name in ("voice", "vfo_a_step", "limit_vhf_low", "squelch_uhf_0"):
         assert (name in held) is known
     assert ("not documented" in " ".join(UV5R.write_settings(image, {"voice": "off"}))) is not known
+
+
+def test_uv10r_vfo_power_and_dtmf_characters():
+    image = blank(UV10R)
+    image[0xF10:0xF28] = bytes(0x18)
+    assert written(UV10R, {"vfo_a_power": "Low"}, image) == {0xF27: 2}
+    problems = UV10R.write_settings(image, {"ptt_id_code_2": "1*#", "alarm_code": "1A"})
+    assert len(problems) == 2 and all("not documented" in p for p in problems)      # firmware not known
+    image[0x1838:0x1846] = b"HN5RV011".ljust(14, b"\x00")
+    assert written(UV10R, {"ptt_id_code_2": "1*#", "alarm_code": "1A"}, image) == {
+        0xB18: 1, 0xB19: 14, 0xB1A: 15, 0xC92: 1, 0xC93: 10}
 
 
 def test_ft70_settings_keep_both_copies_and_their_sums():

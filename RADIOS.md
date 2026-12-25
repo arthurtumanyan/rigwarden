@@ -18,7 +18,7 @@ Handhelds without CAT usually have a programming cable that reads and writes the
 
 A normal session: `memory_backup`, `memory_channels`, `memory_plan`, `memory_write`, then `memory_verify` with the written image. Radios that do not confirm the data they receive (the FT-70D) report `verified: false` from `memory_write`; only `memory_verify` shows what they hold.
 
-A UV-82 did not answer a read that began right after another one, so on the UV-5R and UV-82 rigwarden leaves 5 seconds between two transfers. `memory_verify` straight after `memory_write` takes that much longer.
+A UV-82 did not answer a read that began right after another one, so on the UV-5R, UV-82 and UV-10R rigwarden leaves 5 seconds between two transfers. `memory_verify` straight after `memory_write` takes that much longer.
 
 Without the server, `python -m rigwarden radio-read yaesu-ft70d /dev/serial/by-id/usb-26aa_001b_000000000000-if00 ft70d.img` reads a radio into a CHIRP .img file and lists its channels. It only reads. A read that fails its checksum is taken once more (press BAND again on the FT-70D) before the command gives up.
 
@@ -42,7 +42,9 @@ A UV-82 and a UV-82HP answer alike and differ in how they store power, so only a
  "memory": {"radio": "baofeng-uv-82", "port": "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0", "write": false, "firmware": "???????"}}
 ```
 
-It vouches for that one radio. Another radio on the same cable needs its own check and its own rig entry.
+A UV-10R needs the same check. It is sold with two and with three power levels, and versions such as `HN5RV011` are found on radios of either kind. `baofeng-uv-10r` is for the kind whose menu 2 offers HIGH, MID and LOW: set `"firmware": "HN5RV011"` (or whatever `memory_backup` shows) once you have seen all three.
+
+`firmware` vouches for that one radio. Another radio on the same cable needs its own check and its own rig entry.
 
 ## Settings
 
@@ -68,14 +70,14 @@ What each image holds:
 
 | Definition | Settings | In a channel's `extra` | Read only | Not edited yet |
 | --- | --- | --- | --- | --- |
-| baofeng-uv-5r, baofeng-uv-82 | menu, both VFOs, DTMF and PTT-ID codes, power-on text | busy lock, PTT-ID | band limits, squelch thresholds, firmware texts | VFO tones, FM preset, DTMF control codes |
+| baofeng-uv-5r, baofeng-uv-82, baofeng-uv-10r | menu, both VFOs, DTMF and PTT-ID codes, power-on text | busy lock, PTT-ID | band limits, squelch thresholds, firmware texts | VFO tones, FM preset, DTMF control codes |
 | quansheng-uv-k5 | menu, side keys, scan lists, DTMF codes and contacts, FM presets, power-on text | busy lock, reverse, PTT-ID, DTMF decoding, step, scan lists | transmit bands, scrambler | 14 VFOs, power-on password, calibration |
 | yaesu-ft70d | set mode, digital, scan, DTMF memories, bank names, priority channel, password | RF squelch, attenuator, bell, clock shift, name display, step | | bank members, home, skip search and PMS channels, VFO states, P1 and P2 keys |
 | anytone-d878uv2 | none: its settings are not in the image | DMR contact, colour code, time slot, ID, lists and flags | | zones, scan lists |
 
 On a UV-5R with firmware before BFB291, voice prompts, tuning steps, squelch thresholds and band limits are stored differently and are left out.
 
-What has been tried on a radio so far: channel writes on the UV-82 and the FT-70D. On the UV-82 two settings, the squelch level and the first power-on line, were also written, read back exactly and restored to the first backup byte for byte; whether the radio then behaved accordingly was not checked. The FT-70D settings were also read from a real radio's image, where the values, the spare copies and their sums agree. Settings writes on every other radio, and everything on the UV-5R, UV-K5 and D878UVII, have only been tried on a simulated radio.
+What has been tried on a radio so far: channel writes on the UV-82 and the FT-70D. On the UV-82 two settings, the squelch level and the first power-on line, were also written, read back exactly and restored to the first backup byte for byte; whether the radio then behaved accordingly was not checked. A UV-10R was read twice with identical results and nothing has been written to one. The FT-70D settings were also read from a real radio's image, where the values, the spare copies and their sums agree. Settings writes on every other radio, and everything on the UV-5R, UV-K5 and D878UVII, have only been tried on a simulated radio.
 
 ## What stops a write
 
@@ -84,7 +86,7 @@ What has been tried on a radio so far: channel writes on the UV-82 and the FT-70
 3. The plan was not made from the rig's latest backup.
 4. The operator does not type the code shown with the changes. The client asks through MCP elicitation; a client that cannot ask gets an error, and nothing is written. A wrong code or a decline discards the plan.
 
-The protocols add their own checks. Where single blocks can be read (UV-K5, UV-5R, UV-82, D878UVII), only changed blocks are written, each is read first and must still match the backup, and bytes outside the writable area (calibration, transmit limits) are never sent. The UV-K5 and the D878UVII are read back after writing. The UV-K5 and the UV-82 are written only when their firmware version is one the definition knows, or for the UV-82 one the operator vouched for in `memory.firmware`. The FT-70D takes a whole image, so its marker and checksums must be right.
+The protocols add their own checks. Where single blocks can be read (UV-K5, UV-5R, UV-82, UV-10R, D878UVII), only changed blocks are written, each is read first and must still match the backup, and bytes outside the writable area (calibration, transmit limits) are never sent. The UV-K5 and the D878UVII are read back after writing. The UV-K5, the UV-82 and the UV-10R are written only when their firmware version is one the definition knows, or for the UV-82 and UV-10R one the operator vouched for in `memory.firmware`. The FT-70D takes a whole image, so its marker and checksums must be right.
 
 ## Radios
 
@@ -93,6 +95,7 @@ The protocols add their own checks. Where single blocks can be read (UV-K5, UV-5
 | quansheng-uv-k5 | Quansheng UV-K5 (stock firmware) | quansheng-k5 | 1-200 | Turn the radio on before plugging in the cable |
 | baofeng-uv-5r | Baofeng UV-5R | baofeng-uv5r | 0-127 | Plug in the cable, then turn the radio on |
 | baofeng-uv-82 | Baofeng UV-82, UV-82C | baofeng-uv5r | 0-127 | As the UV-5R; a UV-82HP can be read but not written |
+| baofeng-uv-10r | Baofeng UV-10R with HIGH, MID and LOW | baofeng-uv5r | 0-127 | As the UV-5R; written only with `memory.firmware` set after checking menu 2 |
 | yaesu-ft70d | Yaesu FT-70D | yaesu-clone | 1-900 | ADMS mode; the radio starts each transfer: BAND to send, MODE to receive |
 | anytone-d878uv2 | AnyTone AT-D878UVII | anytone | 1-4000 | FM channels in full; DMR channels edited, not created; zones and scan lists read, never written |
 
