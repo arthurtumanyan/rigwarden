@@ -225,3 +225,71 @@ class FakeAnytone(FakePort):
                 self.output += b"\x06"
             else:
                 return
+
+
+class FakeDm1702(FakePort):
+    """A Baofeng DM-1702 on its USB port: identification, information items, then reads and
+    writes of its flash. The codeplug blocks lie wherever ``blocks`` puts them."""
+
+    AREA = (0x001000, 0x0C8FFF)
+
+    def __init__(self, blocks: dict[int, bytes], model: str = "DMR1702", firmware: str = "V02.02.023"):
+        super().__init__()
+        self.model, self.firmware = model, firmware
+        self.password = False
+        self.flash = bytearray(b"\xff" * 0x100000)
+        for addr, data in blocks.items():
+            self.flash[addr:addr + len(data)] = data
+        self.session = self.memory = False
+        self.awaiting_ack = False
+        self.refuse_write_at = -1
+        self.writes: list[int] = []
+
+    def _answer(self, data: bytes):
+        self.output += data
+        self.awaiting_ack = True
+
+    def write(self, data: bytes):
+        data = bytes(data)
+        if self.awaiting_ack:
+            assert data == b"\x06"
+            self.awaiting_ack = False
+            self.output += b"\x06"
+        elif data == b"PSEARCH":
+            self.session = True
+            self.output += b"\x06" + self.model.encode()
+        elif not self.session:
+            return
+        elif data == b"PASSSTA":
+            self.output += b"\x50\x00\x01" if self.password else b"\x50\x00\x00"
+        elif data == b"SYSINFO":
+            self.output += b"\x06"
+        elif data[:1] == b"V":
+            item = data[4]
+            reply = {1: self.firmware.encode() + b"\x00", 10: struct.pack("<II", *self.AREA),
+                     13: b"\x00" + b"\xff" * 9}[item]
+            self._answer(bytes([0x56, item, len(reply)]) + reply)
+        elif data == b"\xff\xff\xff\xff\x0c" + self.model.encode():
+            self.memory = True
+            self.output += b"\x06"
+        elif data == b"\x02" and self.memory:
+            self._answer(b"\xff" * 8)
+        elif data == b"\x06":
+            self.session = self.memory = False
+        elif self.memory and data[:1] in (b"R", b"W"):
+            head = 5 if self.model == "DMR1702" else 6
+            addr, size = int.from_bytes(data[1:4], "little"), int.from_bytes(data[4:head], "little")
+            assert size <= (64 if self.model == "DMR1702" else 256)
+            if data[:1] == b"R":
+                assert len(data) == head
+                self._answer(b"W" + data[1:head] + self.flash[addr:addr + size])
+            else:
+                assert len(data) == head + size
+                if addr == self.refuse_write_at:
+                    self.output += b"\x02"
+                    return
+                self.flash[addr:addr + size] = data[head:]
+                self.writes.append(addr)
+                self.output += b"\x06"
+        else:
+            raise AssertionError(f"unexpected request {data.hex()}")

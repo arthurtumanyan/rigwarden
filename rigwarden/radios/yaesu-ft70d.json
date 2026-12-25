@@ -3,11 +3,16 @@
  "id": "yaesu-ft70d",
  "vendor": "Yaesu",
  "model": "FT-70D",
+ "tried_on_radio": {
+  "channels": "2026-12-23: channel 900 added and cleared; the memory read back matched byte for byte"
+ },
  "notes": [
-  "Memories 1-900 and the set mode settings (memory_settings, numbered as on the radio). Skip search, PMS and home channels and bank members are kept as read.",
+  "Memories 1-900 and the set mode settings (memory_settings, numbered as on the radio). Skip search, PMS and home channels are special channels, and the 24 banks are the list banks (memory_lists).",
+  "There is one home channel per band. Keep each inside its band: the band edges are not documented, so only their order is checked.",
+  "Channels in the FM broadcast band read as FM and stay wide until their mode is changed.",
   "The radio starts each transfer: put it in ADMS mode (hold AMS and power while clipping the battery on), then press BAND to send or MODE to receive.",
-  "A memory that is in a bank or is the priority channel is not cleared; take it out on the radio first.",
-  "AMS memories show their current mode; changing the mode writes a fixed mode."
+  "A memory that is in a bank or is the priority channel is cleared only together with that reference.",
+  "AMS memories show their current mode; extra mode_select tells AMS, fixed and voice wide apart."
  ],
  "sources": [
   "CHIRP driver chirp/drivers/ft70.py and yaesu_clone.py (read for the protocol and memory map; no code copied)"
@@ -180,18 +185,6 @@
   ],
   "refuse_clear_if": [
    {
-    "references": {
-     "offset": 5450,
-     "count": 2400,
-     "size": 2,
-     "endian": "big",
-     "free": 65535,
-     "type_mask": 30720,
-     "mask": 2047
-    },
-    "reason": "it is in a bank; take it out of the bank on the radio first"
-   },
-   {
     "num": {
      "table": "priority",
      "at": 0,
@@ -199,7 +192,7 @@
      "endian": "big"
     },
     "equals_index": true,
-    "reason": "it is the priority channel; choose another one first (setting priority_channel)"
+    "reason": "it is the priority channel; choose another one or none as well (setting priority_channel)"
    }
   ],
   "freq": {
@@ -276,6 +269,9 @@
       "ams": 3,
       "mode": 0,
       "deviation": 0
+     },
+     {
+      "mode": 2
      }
     ],
     "NFM": [
@@ -529,8 +525,31 @@
    "clock_shift": {"label": "11 CLK.SFT: clock shift", "kind": "choice", "at": 0, "shift": 4, "width": 1, "values": ["A", "B"]},
    "show_name": {"label": "35 NM/FRQ: show the name", "kind": "bool", "at": 0, "shift": 7, "width": 1},
    "auto_mode": {"label": "Receive mode follows the band", "kind": "bool", "at": 31, "shift": 3, "width": 1},
-   "step": {"label": "Tuning step (kHz)", "kind": "choice", "at": 1, "shift": 0, "width": 4, "values": ["5", "6.25", "8.33", "10", "12.5", "15", "20", "25", "50", "100", "9"], "also": [{"at": 0, "shift": 6, "value": 1}, {"at": 31, "shift": 4, "value": 0}]}
-  }
+   "step": {"label": "Tuning step (kHz)", "kind": "choice", "at": 1, "shift": 0, "width": 4, "values": ["5", "6.25", "8.33", "10", "12.5", "15", "20", "25", "50", "100", "9"], "also": [{"at": 0, "shift": 6, "value": 1}, {"at": 31, "shift": 4, "value": 0}]},
+   "mode_select": {"label": "Fixed mode, automatic mode select (AMS), or voice wide (VW) in mode DN", "kind": "mode_variant", "at": 5, "values": {
+    "fixed": {"FM": [{"digmode": 0}], "NFM": [{"digmode": 0}], "AM": [{"digmode": 0}], "DN": [{"digmode": 2, "ams": 0}, {"digmode": 2}]},
+    "AMS": {"FM": [{"digmode": 1, "ams": 2}, {"digmode": 1, "ams": 3}], "NFM": [{"digmode": 1, "ams": 2}, {"digmode": 1, "ams": 3}], "AM": [{"digmode": 1, "ams": 3}, {"digmode": 1, "ams": 2}], "DN": [{"digmode": 1, "ams": 0}, {"digmode": 1, "ams": 1}]},
+    "VW": {"DN": [{"digmode": 3, "ams": 1}, {"digmode": 3}]}}},
+   "scan_type": {"label": "SCN.SKP: memory scan", "kind": "choice", "table": "flag", "at": 0, "shift": 2, "width": 2, "values": ["scan", "skip", "preferential"]},
+   "pr_frequency": {"label": "PR FRQ: tone of the PR squelch type", "kind": "number", "at": 29, "shift": 0, "width": 5, "min": 300, "max": 3000, "scale": 100, "add": 300, "unit": "Hz"}
+  },
+  "special": [
+   {"id": "skip_search", "label": "Skip search frequencies, which the scan passes over", "names": ["Skip{n}"], "first": 901, "count": 99,
+    "tables": {"record": {"offset": 40394, "stride": 32}, "flag": {"offset": 11150, "stride": 1}},
+    "without": ["name", "skip", "derived", "refuse_clear_if", "scan_type", "show_name"],
+    "create": [{"fill": 0, "table": "record", "size": 32}, {"bits": {"byte": 0, "width": 4}, "value": 5}, {"bits": {"byte": 29, "width": 5}, "value": 13}, {"bits": {"table": "flag", "byte": 0, "width": 8}, "value": 3}],
+    "clear": [{"bits": {"table": "flag", "byte": 0, "width": 8}, "value": 0}, {"fill": 255, "table": "record", "size": 32}]},
+   {"id": "pms", "label": "Programmable memory scan (PMS): lower and upper limits of 50 ranges", "names": ["L{n}", "U{n}"], "count": 50, "index": 1000,
+    "tables": {"record": {"offset": 43594, "stride": 32}, "flag": {"offset": 11250, "stride": 1}, "priority": {"offset": 1484, "stride": 0}},
+    "without": ["name", "skip", "derived", "scan_type", "show_name"],
+    "create": [{"fill": 0, "table": "record", "size": 32}, {"bits": {"byte": 0, "width": 4}, "value": 5}, {"bits": {"byte": 29, "width": 5}, "value": 13}, {"bits": {"table": "flag", "byte": 0, "width": 8}, "value": 3}],
+    "clear": [{"bits": {"table": "flag", "byte": 0, "width": 8}, "value": 0}, {"fill": 255, "table": "record", "size": 32}]},
+   {"id": "home", "label": "Home channel of each of the 12 bands", "names": ["Home{n}"], "count": 12, "ascending": true,
+    "tables": {"record": {"offset": 4298, "stride": 32}},
+    "without": ["skip", "derived", "refuse_clear_if"],
+    "empty_when": [{"raw": {"at": 2, "size": 3}, "in": ["000000", "ffffff"]}],
+    "create": [{"fill": 0, "table": "record", "size": 32}, {"bits": {"byte": 0, "width": 4}, "value": 5}, {"bits": {"byte": 29, "width": 5}, "value": 13}]}
+  ]
  },
  "settings": {
   "auto_power_off": {"label": "02 APO: automatic power off", "group": "menu", "kind": "number", "at": 1213, "min": 30, "max": 720, "shift": 0, "width": 5, "scale": 30, "unit": "min", "special": {"off": 0}},
@@ -578,7 +597,7 @@
   "volume": {"label": "Volume", "group": "menu", "kind": "number", "at": 1718, "min": 0, "max": 31, "shift": 0, "width": 5, "copies": [1846]},
   "timed_volume": {"label": "VOL key stays active for 3 s", "group": "menu", "kind": "bool", "at": 1260, "shift": 7, "width": 1, "note": "Not in the radio's menu"},
   "memory_protect": {"label": "No memory can be stored on the radio", "group": "menu", "kind": "bool", "at": 1259, "shift": 2, "width": 1, "note": "Not in the radio's menu"},
-  "priority_channel": {"label": "Priority channel of the dual watch", "group": "scan", "kind": "channel", "at": 1484, "size": 2, "endian": "big", "none": 65535, "copies": [1548]},
+  "priority_channel": {"label": "Priority channel of the dual watch", "group": "scan", "kind": "channel", "at": 1484, "size": 2, "endian": "big", "none": 65535, "sets": ["pms"], "copies": [1548]},
   "callsign": {"label": "64 MYCALL: call sign sent in digital modes", "group": "digital", "kind": "text", "at": 52944, "size": 10, "pad": 255, "charset": "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/", "pattern": "^[A-Z0-9]", "note": "The first character is a letter or a digit"},
   "ams_transmit": {"label": "AMS transmit mode", "group": "digital", "kind": "choice", "at": 53116, "values": {"auto": 0, "FM": 2, "digital": 3}, "shift": 0, "width": 2},
   "standby_beep": {"label": "07 BEP.STB: standby beep in digital mode", "group": "digital", "kind": "bool", "at": 53118, "shift": 0, "width": 1, "inverted": true},
@@ -591,17 +610,24 @@
   "dtmf_delay": {"label": "18 DT DLY: DTMF delay", "group": "dtmf", "kind": "choice", "at": 1231, "values": ["50 ms", "250 ms", "450 ms", "750 ms", "1000 ms"]},
   "dtmf_speed": {"label": "20 DT SPD: DTMF speed", "group": "dtmf", "kind": "choice", "at": 1256, "values": ["50 ms", "100 ms"], "shift": 2, "width": 1},
   "dtmf_memory_{n}": {"label": "19 DT SET: DTMF memory {n}", "group": "dtmf", "kind": "digits", "at": 2378, "size": 16, "pad": 255, "digits": "0123456789ABCDEF-", "items": ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"], "stride": 16},
-  "bank_{n}_name": {"label": "Name of bank {n}", "group": "banks", "kind": "text", "at": 3840, "size": 6, "pad": 255, "charset": "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ .,:;*#_-/&()@!?^", "also": [{"at": 3838, "hex": "0000"}, {"at": 3846, "hex": "ffffffffffffffffffff"}], "count": 24, "stride": 18},
   "password": {"label": "40 PASSWD: ask the password at power on", "group": "password", "kind": "bool", "at": 1260, "shift": 0, "width": 1},
   "password_digits": {"label": "41 PSWDWT: password", "group": "password", "kind": "digits", "at": 1174, "size": 4, "pad": 255, "digits": "0123456789", "full": true}
  },
+ "lists": {
+  "banks": {
+   "label": "Bank", "max": 24, "used": {"always": true},
+   "tables": {"name": {"offset": 3838, "stride": 18}, "members": {"offset": 5450, "stride": 200}},
+   "fields": {
+    "name": {"label": "Name", "kind": "text", "table": "name", "at": 2, "size": 6, "pad": 255, "charset": "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ .,:;*#_-/&()@!?^", "also": [{"at": 0, "hex": "0000"}, {"at": 8, "hex": "ffffffffffffffffffff"}]},
+    "members": {"label": "Memories in the bank", "kind": "members", "table": "members", "of": "channels", "at": 0, "size": 2, "endian": "big", "max": 100, "free": 65535, "keep_mask": 30720, "shown": [{"at": 1354, "stride": 2}, {"at": 1426, "stride": 2, "if_set": true}]}
+   },
+   "current": [{"field": "members", "entry": 1620, "member": 1622}, {"field": "members", "entry": 1748, "member": 1750}]
+  }
+ },
  "areas": [
   {"at": 1275, "size": 2, "holds": "Functions of the P1 and P2 keys", "why": "the numbering of the functions is not documented"},
-  {"at": 1354, "size": 96, "holds": "Current member of each bank", "why": "it follows the bank members"},
   {"at": 1610, "size": 768, "holds": "State of VFO A, B and C", "why": "mostly not documented; set the VFOs on the radio"},
-  {"at": 4298, "size": 384, "holds": "Home channels", "why": "set them on the radio"},
-  {"at": 5450, "size": 4800, "holds": "Members of the 24 banks", "why": "set them on the radio"},
-  {"at": 11150, "size": 200, "holds": "Flags of the skip search and PMS channels", "why": "set them on the radio"},
-  {"at": 40394, "size": 6400, "holds": "Skip search and PMS channels", "why": "set them on the radio"}
+  {"at": 11249, "size": 1, "holds": "Flag of a skip search channel after Skip999", "why": "the radio never uses it"},
+  {"at": 43562, "size": 32, "holds": "A skip search channel after Skip999", "why": "the radio never uses it"}
  ]
 }

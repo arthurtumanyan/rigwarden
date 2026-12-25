@@ -8,7 +8,10 @@ values the radio takes. ``RADIOS.md`` describes the format. Kinds:
 - ``choice``: one of a list of named values;
 - ``bool``: on or off;
 - ``text`` and ``digits``: characters, or one index into a digit list per byte;
-- ``channel``: a memory number, or None.
+- ``channel``: a memory number, or None;
+- ``tone``: a CTCSS or DCS tone as channels write it, "" for none;
+- ``mode_variant``: for a channel, which of the forms of its mode it has, such as
+  automatic or fixed.
 
 A field with ``read_only`` is decoded and never written. A stored value that the
 declaration does not explain is reported as it is stored, never guessed.
@@ -17,9 +20,9 @@ declaration does not explain is reported as it is stored, never guessed.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
-from .channel import ChannelError
+from .channel import DCS_LISTS, ChannelError, parse_tone, tone_from_code, tone_to_code
 
 
 class SettingError(ChannelError):
@@ -30,12 +33,15 @@ KINDS = {
     "number": {"stored", "endian", "scale", "add", "min", "max", "ranges", "unit", "special"},
     "choice": {"endian", "values"},
     "bool": {"inverted"},
-    "text": {"pad", "charset", "pattern", "full"},
-    "digits": {"pad", "digits", "full"},
-    "channel": {"endian", "none"},
+    "text": {"pad", "charset", "pattern", "full", "length_at"},
+    "digits": {"pad", "digits", "digits_when", "full"},
+    "channel": {"endian", "none", "sets"},
+    "tone": {"endian", "none", "ctcss_min", "reversed_add", "dcs"},
+    "mode_variant": {"values"},
 }
 COMMON = {"label", "group", "kind", "at", "table", "size", "shift", "width", "copies", "also", "from_freq",
-          "when", "differs_from", "transmits_on_receive", "note", "read_only", "count", "items", "stride", "first"}
+          "when", "differs_from", "transmits_on_receive", "note", "read_only", "count", "items", "stride", "first",
+          "refers_to", "needed"}
 
 
 @dataclass(frozen=True)
@@ -64,6 +70,8 @@ class SettingField:
             bytes_.update(range(op["at"], op["at"] + (len(op["hex"]) // 2 if "hex" in op else 1)))
         if "from_freq" in self.spec:
             bytes_.add(self.spec["from_freq"]["at"])
+        if "length_at" in self.spec:
+            bytes_.add(self.spec["length_at"])
         return bytes_
 
     def allowed(self) -> dict:
@@ -78,12 +86,15 @@ class SettingField:
             if "special" in spec:
                 out["or"] = list(spec["special"])
             return out
-        if self.kind == "choice":
+        if self.kind in ("choice", "mode_variant"):
             return {"values": list(spec["values"])}
+        if self.kind == "tone":
+            return {"tone": 'such as "88.5", "D023N" or "D023R"; "" for none'}
         if self.kind == "bool":
             return {"values": [True, False]}
         if self.kind == "channel":
-            return {"channel": "a used memory number" + (" or null" if "none" in spec else "")}
+            return {"channel": "a used memory number" + (" or null" if "none" in spec else ""),
+                    **({"or_special": spec["sets"]} if "sets" in spec else {})}
         return {"length": self.size, "characters": spec["charset" if self.kind == "text" else "digits"]}
 
     def _ranges(self) -> list[list[int]]:
@@ -91,11 +102,14 @@ class SettingField:
 
     def applies(self, image: bytes | bytearray) -> bool:
         """Whether this image's radio has the field (``when`` matches a text in the image)."""
-        when = self.spec.get("when")
-        if when is None:
-            return True
-        text = bytes(image[when["at"]:when["at"] + when["size"]]).decode("latin-1")
-        return re.search(when["match"], text) is not None
+        return "when" not in self.spec or _matches(image, self.spec["when"])
+
+    def fitted(self, image: bytes | bytearray) -> SettingField:
+        """The field as this image's radio stores it: with the digits of ``digits_when`` where that matches."""
+        other = self.spec.get("digits_when")
+        if other is None or not _matches(image, other):
+            return self
+        return replace(self, spec={**self.spec, "digits": other["digits"]})
 
     # Reading ----------------------------------------------------------------
 
@@ -106,11 +120,14 @@ class SettingField:
             return bytes([(data[0] >> self.spec.get("shift", 0)) & ((1 << self.spec["width"]) - 1)])
         return data
 
-    def read(self, image: bytes | bytearray, channels: range, base: int = 0):
-        """The value, or a SettingError when what is stored is not a known value."""
+    def read(self, image: bytes | bytearray, channels: dict[int, int | str], base: int = 0):
+        """The value, or a SettingError when what is stored is not a known value. channels
+        gives the channel behind each stored index, for the fields that name channels."""
         raw, spec = self.raw(image, base), self.spec
         unknown = SettingError(f"{self.name}: stored value {raw.hex()} is not one the definition knows")
         if self.kind == "text":
+            if "length_at" in spec:
+                raw = raw[:image[base + spec["length_at"]]]
             end = next((i for i, b in enumerate(raw) if b in (0x00, 0xFF)), len(raw))
             text = raw[:end].rstrip(bytes([spec["pad"], 0x20])).decode("latin-1")
             if any(c not in spec["charset"] for c in text):
@@ -122,6 +139,11 @@ class SettingField:
                 raise unknown
             return "".join(spec["digits"][b] for b in used)
         stored = self._to_int(raw, unknown)
+        if self.kind == "tone":
+            tone = tone_from_code(stored, spec)
+            if tone is None and stored not in spec["none"]:
+                raise unknown
+            return str(tone) if tone else ""
         if self.kind == "bool":
             if stored > 1:
                 raise unknown
@@ -134,7 +156,7 @@ class SettingField:
         if self.kind == "channel":
             if stored == spec.get("none"):
                 return None
-            if stored >= len(channels):
+            if stored not in channels:
                 raise unknown
             return channels[stored]
         for name, value in spec.get("special", {}).items():
@@ -156,11 +178,15 @@ class SettingField:
 
     # Writing ----------------------------------------------------------------
 
-    def encode(self, value, channels: range) -> bytes:
+    def encode(self, value, channels: dict[int, int | str]) -> bytes:
         """The bytes for a value, or a SettingError saying what the radio takes."""
         spec = self.spec
         if self.kind in ("text", "digits"):
             return self._encode_characters(value)
+        if self.kind == "tone":
+            if not isinstance(value, str):
+                raise SettingError(f"{self.name} is a tone such as '88.5' or 'D023N', or ''")
+            return tone_to_code(parse_tone(value), spec).to_bytes(self.size, spec.get("endian", "little"))
         if self.kind == "bool":
             if not isinstance(value, bool):
                 raise SettingError(f"{self.name} is true or false")
@@ -172,11 +198,8 @@ class SettingField:
         elif self.kind == "channel":
             if value is None and "none" in spec:
                 stored = spec["none"]
-            elif isinstance(value, int) and not isinstance(value, bool) and value in channels:
-                stored = channels.index(value)
             else:
-                raise SettingError(f"{self.name} is a memory number, {channels[0]} to {channels[-1]}"
-                                   + (", or null" if "none" in spec else ""))
+                stored = self._index_of(value, channels)
         else:
             stored = self._encode_number(value)
         if spec.get("stored") == "bcd":
@@ -184,6 +207,17 @@ class SettingField:
         if spec.get("stored") == "digit_bytes":
             return bytes(int(d) for d in f"{stored:0{self.size}d}")
         return stored.to_bytes(self.size, spec.get("endian", "little"))
+
+    def _index_of(self, value, channels: dict[int, int | str]) -> int:
+        if isinstance(value, (int, str)) and not isinstance(value, bool):
+            for index, number in channels.items():
+                if number == value:
+                    return index
+        numbers = [n for n in channels.values() if isinstance(n, int)]
+        names = [n for n in channels.values() if isinstance(n, str)]
+        raise SettingError(f"{self.name} is a memory number, {numbers[0]} to {numbers[-1]}"
+                           + (f", or a special channel, {names[0]} to {names[-1]}" if names else "")
+                           + (", or null" if "none" in self.spec else ""))
 
     def _encode_number(self, value) -> int:
         spec = self.spec
@@ -219,7 +253,7 @@ class SettingField:
                 else bytes(spec["digits"].index(c) for c in value))
         return data.ljust(self.size, bytes([spec["pad"]]))
 
-    def write(self, image: bytearray, value, channels: range, base: int = 0) -> None:
+    def write(self, image: bytearray, value, channels: dict[int, int | str], base: int = 0) -> None:
         """Store a value, with its copies and the bytes that go with it."""
         data = self.encode(value, channels)
         for at in (self.at, *self.spec.get("copies", ())):
@@ -227,6 +261,8 @@ class SettingField:
                 _put_bits(image, base + at, self.spec, data[0])
             else:
                 image[base + at:base + at + self.size] = data
+        if "length_at" in self.spec:
+            image[base + self.spec["length_at"]] = len(value)
         for op in self.spec.get("also", ()):
             if "hex" in op:
                 extra = bytes.fromhex(op["hex"])
@@ -237,6 +273,11 @@ class SettingField:
         if follow:
             band = next((v for low, high, v in follow["ranges"] if low <= value <= high), follow["default"])
             _put_bits(image, base + follow["at"], follow, band)
+
+
+def _matches(image: bytes | bytearray, when: dict) -> bool:
+    text = bytes(image[when["at"]:when["at"] + when["size"]]).decode("latin-1")
+    return re.search(when["match"], text) is not None
 
 
 def _put_bits(image: bytearray, addr: int, spec: dict, value: int) -> None:
@@ -275,7 +316,9 @@ def _parse_field(template: str, raw: dict, number: int, item: str, limits: dict[
     unknown = set(raw) - COMMON - KINDS[kind]
     missing = [key for key in ("label", "at") if key not in raw]
     needed = {"number": () if "ranges" in raw else ("min", "max"), "choice": ("values",),
-              "text": ("size", "pad", "charset"), "digits": ("size", "pad", "digits")}.get(kind, ())
+              "text": ("size", "pad", "charset"), "digits": ("size", "pad", "digits"),
+              "mode_variant": ("values",),
+              "tone": ("size", "none", "ctcss_min", "reversed_add")}.get(kind, ())
     missing += [key for key in needed if key not in raw]
     if unknown or missing:
         raise SettingError(f"{where}: {template}: " + "; ".join(
@@ -290,6 +333,8 @@ def _parse_field(template: str, raw: dict, number: int, item: str, limits: dict[
         spec["also"] = [{"width": 1, **op, "at": op["at"] + move} for op in raw["also"]]
     if "from_freq" in raw:
         spec["from_freq"] = {"width": 1, **raw["from_freq"], "at": raw["from_freq"]["at"] + move}
+    if raw.get("dcs", "standard") not in DCS_LISTS:
+        raise SettingError(f"{where}: {template}: dcs must be one of {', '.join(DCS_LISTS)}")
     if isinstance(raw.get("values"), list):
         spec["values"] = {name: i for i, name in enumerate(raw["values"])}
     if kind == "bool":
@@ -301,7 +346,8 @@ def _parse_field(template: str, raw: dict, number: int, item: str, limits: dict[
     if field.table not in limits or min(field.covers()) < 0 or max(field.covers()) >= limits[field.table]:
         raise SettingError(f"{where}: {template} lies outside {field.table or 'the image'}")
     top = (1 << spec.get("width", 8 * size)) - 1
-    if any(not 0 <= v <= top for v in [*spec.get("values", {}).values(), *spec.get("special", {}).values()]):
+    stored = [*(spec.get("values", {}) if kind == "choice" else {}).values(), *spec.get("special", {}).values()]
+    if any(not 0 <= v <= top for v in stored):
         raise SettingError(f"{where}: {template}: a value does not fit the field")
     if kind == "number":
         top = {"uint": top, "bcd": 100 ** size - 1, "digit_bytes": 10 ** size - 1}.get(spec.get("stored", "uint"), -1)

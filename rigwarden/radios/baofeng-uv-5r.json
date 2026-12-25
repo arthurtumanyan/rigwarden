@@ -247,10 +247,12 @@
   "vfo_{n}_bandwidth": {"label": "VFO {n} bandwidth", "group": "vfo", "kind": "choice", "at": 3879, "shift": 6, "width": 1, "values": ["wide", "narrow"], "items": ["A", "B"], "stride": 32},
   "vfo_{n}_step": {"label": "VFO {n} tuning step (kHz)", "group": "vfo", "kind": "choice", "at": 3878, "shift": 4, "width": 3, "values": ["2.5", "5", "6.25", "10", "12.5", "20", "25", "50"], "items": ["A", "B"], "stride": 32, "when": {"at": 6200, "size": 14, "match": "^(?!.*BFB([01]\\d\\d|2[0-8]\\d|290))"}},
   "vfo_{n}_signal_code": {"label": "VFO {n} PTT-ID code", "group": "vfo", "kind": "number", "at": 3876, "shift": 0, "width": 4, "min": 1, "max": 15, "add": 1, "items": ["A", "B"], "stride": 32},
-  "ptt_id_code_{n}": {"label": "PTT-ID code {n}", "group": "dtmf", "kind": "digits", "at": 2824, "size": 5, "pad": 255, "digits": "0123456789 *#ABCD", "count": 15, "stride": 16},
+  "vfo_{n}_rx_tone": {"label": "VFO {n} receive tone", "group": "vfo", "kind": "tone", "at": 3870, "size": 2, "endian": "little", "dcs": "standard+645", "ctcss_min": 600, "reversed_add": 105, "none": [0, 65535], "items": ["A", "B"], "stride": 32},
+  "vfo_{n}_tx_tone": {"label": "VFO {n} transmit tone", "group": "vfo", "kind": "tone", "at": 3872, "size": 2, "endian": "little", "dcs": "standard+645", "ctcss_min": 600, "reversed_add": 105, "none": [0, 65535], "items": ["A", "B"], "stride": 32},
+  "ptt_id_code_{n}": {"label": "PTT-ID code {n}", "group": "dtmf", "kind": "digits", "at": 2824, "size": 5, "pad": 255, "digits": "0123456789 *#ABCD", "digits_when": {"at": 6200, "size": 7, "match": "^HN5RV01$", "digits": "0123456789ABCD*#"}, "count": 15, "stride": 16},
   "ani_code": {"label": "ANI code", "group": "dtmf", "kind": "digits", "at": 3250, "size": 5, "pad": 255, "digits": "0123456789"},
   "ani_send": {"label": "ANI code is sent at", "group": "dtmf", "kind": "choice", "at": 3255, "values": ["off", "start", "end", "both"], "shift": 0, "width": 2},
-  "alarm_code": {"label": "Alarm code", "group": "dtmf", "kind": "digits", "at": 3218, "size": 3, "pad": 255, "digits": "0123456789 *#ABCD"},
+  "alarm_code": {"label": "Alarm code", "group": "dtmf", "kind": "digits", "at": 3218, "size": 3, "pad": 255, "digits": "0123456789 *#ABCD", "digits_when": {"at": 6200, "size": 7, "match": "^HN5RV01$", "digits": "0123456789ABCD*#"}},
   "dtmf_sidetone": {"label": "DTMF tones heard in the speaker", "group": "dtmf", "kind": "choice", "at": 3640, "values": ["off", "keys", "ANI", "both"]},
   "dtmf_on_time": {"label": "DTMF tone length", "group": "dtmf", "kind": "number", "at": 3258, "min": 50, "max": 2000, "scale": 10, "add": 50, "unit": "ms"},
   "dtmf_off_time": {"label": "DTMF pause length", "group": "dtmf", "kind": "number", "at": 3259, "min": 50, "max": 2000, "scale": 10, "add": 50, "unit": "ms"},
@@ -273,8 +275,6 @@
   {"at": 0, "size": 8, "holds": "Identification bytes", "why": "they are the radio's own and are checked before a write"},
   {"at": 3208, "size": 10, "holds": "DTMF control codes 222 and 333", "why": "what the radio does on receiving them is not documented"},
   {"at": 3222, "size": 28, "holds": "DTMF control codes 555, 666, 777, 60606 and 70707", "why": "what the radio does on receiving them is not documented"},
-  {"at": 3870, "size": 4, "holds": "VFO A tones", "why": "not checked on a radio; set them on the radio"},
-  {"at": 3902, "size": 4, "holds": "VFO B tones", "why": "not checked on a radio; set them on the radio"},
   {"at": 3926, "size": 2, "holds": "FM broadcast preset", "why": "firmware versions store it in at least three ways"}
  ]
 }
