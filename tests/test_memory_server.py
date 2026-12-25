@@ -124,8 +124,10 @@ def test_backup_plan_confirm_write(setup):
     assert error and "no plan" in reason          # a plan is used up by an attempt
 
     plan = ok(server, "memory_plan", {"rig_id": "k5", "changes": [{"number": 1, "name": "CALL2M"}]})
-    error, result, _ = run(server, "memory_write", {"plan_id": plan["id"]}, type_code)
+    error, result, asked = run(server, "memory_write", {"plan_id": plan["id"]}, type_code)
     assert not error, result
+    assert "pull the plug" in plan["after_write"] and f"\n{plan['after_write']}\n" in asked[0]
+    assert result["after_write"] == plan["after_write"]
     assert result["verified"] is True and result["blocks_written"] == 1
     assert ports["/dev/k5"].eeprom[0xF50:0xF56] == b"CALL2M"
     entries = [json.loads(line) for line in station.config.audit_path.read_text().splitlines()]

@@ -54,6 +54,7 @@ class Plan:
     bytes_changed: int
     problems: list[str]
     warnings: list[str]
+    after_write: str
     created: float
 
     def summary(self) -> dict:
@@ -306,7 +307,7 @@ class Programmer:
                     code=secrets.token_hex(2).upper(), changes=diff, settings=settings_diff,
                     lists=lists_diff,
                     restores=restore, bytes_changed=sum(x != y for x, y in zip(base, work)),
-                    problems=problems, warnings=warnings, created=time.time())
+                    problems=problems, warnings=warnings, after_write=definition.after_write, created=time.time())
         self.plans[plan.id] = plan
         return plan.summary()
 
@@ -423,6 +424,8 @@ class Programmer:
         protocol = protocol_for(definition.protocol, definition.image_size)
         if not protocol.random_access:
             lines.append("Put the radio in clone mode and set it to receive before you confirm.")
+        if plan.after_write:
+            lines.append(plan.after_write)
         lines.append(f"Type {plan.code} to write, or decline.")
         return plan, "\n".join(lines)
 
@@ -449,7 +452,7 @@ class Programmer:
                 raise ProgrammingError(str(exc)) from exc
         self.store.record("write", plan.rig, plan.image, base=plan.base)
         result.update(image=plan.image, changes=len(plan.changes), settings=len(plan.settings),
-                      lists=len(plan.lists))
+                      lists=len(plan.lists), after_write=plan.after_write)
         if not result["verified"]:
             result["next"] = ("the radio did not confirm the data; read it back with memory_verify "
                               "(Yaesu: put the radio in clone mode and start sending on it)")

@@ -3,6 +3,17 @@
  "id": "quansheng-uv-k5",
  "vendor": "Quansheng",
  "model": "UV-K5/UV-K6",
+ "after_write": "After a write, pull the plug and turn the radio off and on once; plug in again only while it is on.",
+ "tried_on_radio": {
+  "channels": {
+   "fields": ["freq_hz", "name", "clear"],
+   "result": "2026-12-26, UV-K6, firmware 2.01.36: receive-only FM channel 200 at Low power added and cleared; the whole memory read back matched byte for byte, twice after each write. Nothing with a transmit frequency, a tone, another mode or a higher power was written, and the radio was not restarted in between"
+  },
+  "settings": {
+   "fields": ["squelch", "power_on_line_1"],
+   "result": "2026-12-26, UV-K6, firmware 2.01.36: both changed and restored; the whole memory read back matched byte for byte, the effect on the radio was not checked"
+  }
+ },
  "notes": [
   "Stock firmware only; the protocol refuses firmware it does not know.",
   "Settings are read and written (memory_settings). Transmit band settings are read only, and the calibration is never written. The VFOs are special channels, F1A to F7B, one for A and B on each band.",

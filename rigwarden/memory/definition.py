@@ -145,6 +145,7 @@ class RadioDefinition:
     lists: dict[str, RecordList] = field(repr=False)
     block_checksums: tuple[tuple[int, int, int], ...] = ()
     path: Path | None = None
+    after_write: str = ""                                               # what the operator does with the radio then
     tried: dict[str, dict] = field(default_factory=dict, repr=False)    # what was written on a real radio
     sets: tuple[RadioDefinition, ...] = field(default=(), repr=False)   # one definition per special set
     special: SpecialSet | None = None                                   # in those: the set it describes
@@ -1210,6 +1211,7 @@ def parse_definition(raw: dict, path: Path | None = None) -> RadioDefinition:
         spec=spec, power_levels=levels, name_length=int(_need(name, "length", where)),
         name_charset=_need(name, "charset", where), name_upper=bool(name.get("upper", False)),
         chirp=raw.get("chirp", {}), notes=tuple(raw.get("notes", [])), sources=tuple(raw.get("sources", [])),
+        after_write=raw.get("after_write", ""),
         path=path,
     )
     sets = tuple(_parse_special(definition, s, where) for s in ch.get("special", []))

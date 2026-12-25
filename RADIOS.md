@@ -100,7 +100,7 @@ On a UV-5R with firmware before BFB291, voice prompts, tuning steps, squelch thr
 | UV-10R | firmware HN5RV011: channel 127 added, receive only at Mid power, and squelch changed; the old memory put back. Every read-back matched byte for byte. The radio's screen and its behaviour were not checked | channels at High or Low power or that transmit, tones, the other settings, among them VFO tones |
 | FT-70D | channel 900 added (frequency and name) and cleared; the memory read back matched byte for byte | the other channel fields, settings, banks, skip search, PMS and home channels. They read sensibly from a real radio's memory |
 | UV-5R | nothing | everything |
-| UV-K5, UV-K6 | nothing: a UV-K6 with firmware 2.01.36 was read, and its channels, VFOs and settings fit the definition | everything |
+| UV-K5, UV-K6 | UV-K6 with firmware 2.01.36: receive-only channel 200 added at Low power and cleared; squelch and the first power-on line changed and restored; every read-back matched byte for byte. The restart after a write, the screen and the behaviour were not checked | on the UV-K6 the VFOs, tones, transmit offsets, other modes and powers and the other settings; on a UV-K5 everything |
 | DM-1702 | firmware V02.02.022: channel 14 renamed and restored; the memory read back matched byte for byte | every other field of a channel, new channels, settings, VFOs, zones, contacts, group lists, scan list names and messages. They read sensibly from that radio's memory; how a channel names its transmit contact is unconfirmed |
 | D878UVII | version V100: channel 1 renamed, a contact added (name, private call, DMR ID, with the tables that find it) and cleared, squelch A changed; the old memory put back. Full reads of the 86 banks that can be written showed these changes and no other, and then the first copy again. The radio's screen and its behaviour were not checked | every other field of a channel, new channels, the other settings, VFOs and the other 20 lists. They read sensibly from that radio's memory |
 
@@ -123,7 +123,7 @@ The DM-1702 is checked, written and read back block by block as well, but in who
 
 | Definition | Radio | Protocol | Channels | Notes |
 | --- | --- | --- | --- | --- |
-| quansheng-uv-k5 | Quansheng UV-K5, UV-K6 (stock firmware) | quansheng-k5 | 1-200 | Turn the radio on before plugging in the cable; a UV-K6 started with the plug in stayed dark. A write ends with a restart; if the radio stays dark then, pull the plug and turn it off and on |
+| quansheng-uv-k5 | Quansheng UV-K5, UV-K6 (stock firmware) | quansheng-k5 | 1-200 | Turn the radio on before plugging in the cable; a UV-K6 started with the plug in stayed dark. The restart that ends a write is untried. After a write, pull the plug and turn the radio off and on once; plug in again only while it is on. |
 | baofeng-uv-5r | Baofeng UV-5R | baofeng-uv5r | 0-127 | Plug in the cable, then turn the radio on |
 | baofeng-uv-82 | Baofeng UV-82, UV-82C | baofeng-uv5r | 0-127 | As the UV-5R; a UV-82HP can be read but not written |
 | baofeng-uv-10r | Baofeng UV-10R with HIGH, MID and LOW | baofeng-uv5r | 0-127 | As the UV-5R; written only with `memory.firmware` set after checking menu 2 |
@@ -156,6 +156,7 @@ A radio with a new clone protocol needs a class in `rigwarden/memory/protocols.p
 A definition is JSON with `"format": "rigwarden-radio/1"`. Offsets are bytes in the image; numbers in Hz.
 
 - `id`, `vendor`, `model`, `notes`, `sources`
+- `after_write`: what the operator has to do with the radio after a write, shown in the plan, above the code that confirms it and in the answer to the write
 - `tried_on_radio`: what was written to a real radio of this kind and read back, for any of `channels`, `special_channels`, `settings` and the names of `lists`: `{"channels": {"fields": ["freq_hz", "name", "clear"], "result": "2026-12-23: channel 900 added and cleared; the memory read back matched byte for byte"}}`. `fields` names the channel fields, settings or list fields that were really written, `clear` that an entry was emptied. Leave out the rest, however similar; a plan that writes it then carries a warning
 - `chirp`: vendor, model and class name written into exported .img files, and `firmware_key` if CHIRP wants the firmware in its metadata
 - `protocol`: `name` plus the protocol's settings (baud, identification bytes, write ranges, block sizes)
