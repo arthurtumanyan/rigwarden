@@ -17,7 +17,7 @@ declaration does not explain is reported as it is stored, never guessed.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .channel import ChannelError
 
@@ -31,7 +31,7 @@ KINDS = {
     "choice": {"endian", "values"},
     "bool": {"inverted"},
     "text": {"pad", "charset", "pattern", "full"},
-    "digits": {"pad", "digits", "full"},
+    "digits": {"pad", "digits", "digits_when", "full"},
     "channel": {"endian", "none"},
 }
 COMMON = {"label", "group", "kind", "at", "table", "size", "shift", "width", "copies", "also", "from_freq",
@@ -91,11 +91,14 @@ class SettingField:
 
     def applies(self, image: bytes | bytearray) -> bool:
         """Whether this image's radio has the field (``when`` matches a text in the image)."""
-        when = self.spec.get("when")
-        if when is None:
-            return True
-        text = bytes(image[when["at"]:when["at"] + when["size"]]).decode("latin-1")
-        return re.search(when["match"], text) is not None
+        return "when" not in self.spec or _matches(image, self.spec["when"])
+
+    def fitted(self, image: bytes | bytearray) -> SettingField:
+        """The field as this image's radio stores it: with the digits of ``digits_when`` where that matches."""
+        other = self.spec.get("digits_when")
+        if other is None or not _matches(image, other):
+            return self
+        return replace(self, spec={**self.spec, "digits": other["digits"]})
 
     # Reading ----------------------------------------------------------------
 
@@ -237,6 +240,11 @@ class SettingField:
         if follow:
             band = next((v for low, high, v in follow["ranges"] if low <= value <= high), follow["default"])
             _put_bits(image, base + follow["at"], follow, band)
+
+
+def _matches(image: bytes | bytearray, when: dict) -> bool:
+    text = bytes(image[when["at"]:when["at"] + when["size"]]).decode("latin-1")
+    return re.search(when["match"], text) is not None
 
 
 def _put_bits(image: bytearray, addr: int, spec: dict, value: int) -> None:

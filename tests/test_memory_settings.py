@@ -113,6 +113,22 @@ def test_ft70_untouched_blocks_keep_their_sums():
     assert written(FT70, {"microphone_gain": 9}, image) == {0x4D7: 8}
 
 
+def test_code_characters_follow_the_firmware():
+    for definition in (UV5R, UV82):
+        image = blank(definition)
+        image[6200:6207] = b"HN5RV01"
+        assert written(definition, {"ptt_id_code_1": "9AD*#", "alarm_code": "1B#"}, image) == {
+            2824: 9, 2825: 10, 2826: 13, 2827: 14, 2828: 15, 3218: 1, 3219: 11, 3220: 15}
+        listed = {item["name"]: item for item in definition.list_settings(image)}
+        assert listed["ptt_id_code_1"]["takes"]["characters"] == "0123456789ABCD*#"
+        assert roundtrip(definition, bytes(image))["problems"] == []
+        for other in (b"HN5RV02", b"BFB297\xff", b"???????"):
+            image[6200:6207] = other
+            held = definition.setting_values(image)
+            assert held["ptt_id_code_1"] == {"value": None, "stored": "090a0d0e0f"}   # 10 is no character there
+            assert held["alarm_code"] == {"value": "1*C"}
+
+
 def test_ft70_texts_codes_and_cross_checks():
     image = blank(FT70)
     image[0x480:0x492] = bytes(range(1, 19))

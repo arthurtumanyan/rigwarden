@@ -64,7 +64,7 @@ Some of the image is shown and never written:
 - **`not_editable`**: documented parts that no tool edits yet, with the reason.
 - **`undocumented_bytes`**: how many bytes nobody has documented. They stay as the radio had them. `radio-check` lists where they are.
 
-A stored value outside the documented ones is shown as `stored` with its bytes and kept until you set the field.
+A stored value outside the documented ones is shown as `stored` with its bytes and kept until you set the field. A channel with such a power shows it as `"stored 2"`; that points at another model than the definition is for, so find out which one it is before writing.
 
 What each image holds:
 
@@ -148,7 +148,7 @@ A definition is JSON with `"format": "rigwarden-radio/1"`. Offsets are bytes in 
   - `number`: `min` and `max` or a list of `ranges`, in the unit shown; value = stored * `scale` + `add`; `stored` is `uint` (default, with `endian`), `bcd` or `digit_bytes` (one decimal digit per byte); `special` names stored values, such as `{"off": 0}`; `unit` is shown
   - `choice`: `values`, a list in stored order or an object of name and stored value
   - `bool`: stored 1 for true, or 0 with `inverted`
-  - `text`: `charset` and `pad`; `digits`: `digits` gives the character for each stored value (a space marks an unused one), `pad` ends the code. `full` asks for all characters or none, `pattern` is a regular expression a text must match
+  - `text`: `charset` and `pad`; `digits`: `digits` gives the character for each stored value (a space marks an unused one), `pad` ends the code, and `digits_when` (`at`, `size`, `match`, `digits`) gives other characters for radios with a matching text in the image. `full` asks for all characters or none, `pattern` is a regular expression a text must match
   - `channel`: a memory number, stored counting from 0; `none` is the stored value for no channel
 - Any kind also takes `count` with `stride`, and `first` or a list of `items`, to declare several alike (`{n}` in the name and label is replaced); `copies` (offsets that hold the same value); `also` (bits or `hex` bytes written with it); `from_freq` (bits that follow a frequency); `differs_from` (a setting that must hold another value); `when` (`at`, `size`, `match`: only for radios with a matching text in the image, such as a firmware version); `note`; and `read_only` with the reason
 - `settings_like`: take the settings, `vfos` and `areas` of a built-in definition; own entries come on top, `null` leaves one out
