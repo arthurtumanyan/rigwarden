@@ -2,11 +2,14 @@
 
 A definition declares each one under ``lists``: its ``tables`` (as for channels, one entry
 per number), how a used entry is recognised (``used``: a stored ``count`` of entries kept
-without gaps, a ``bitmap``, or ``always``), what an unused entry holds (``blank``) and its
-``fields``. ``order`` and ``counts`` name what the radio keeps about the list as a whole.
-Fields are declared as settings are, with ``at`` counted in the table entry. One more kind
-exists here:
+without gaps, a ``bitmap``, ``flags`` of a byte each, ``unless`` for the bytes a free one
+holds, or ``always``), what an unused entry holds (``blank``) and its ``fields``. ``order``
+and ``counts`` name what the radio keeps about the list as a whole, ``transmits`` the field
+with a frequency the radio may key on. Fields are declared as settings are, with ``at``
+counted in the table entry; ``within`` names the members field that a place counts in. Two
+more kinds exist here:
 
+- ``flag``: true or false, one bit per entry in a bitmap at the image offset ``at``;
 - ``members``: numbers of channels or of entries of another list (``of``), or plain numbers
   within ``numbers`` (such as DMR IDs), each stored as
   number - first + ``add`` in ``size`` bytes, ``stride`` apart, at most ``max``. Either
@@ -29,6 +32,9 @@ from .settings import SettingError, SettingField, parse_fields
 CHANNELS = "channels"
 MEMBER_KEYS = {"kind", "label", "of", "numbers", "table", "at", "size", "stride", "endian", "max", "add", "end",
                "count_at", "free", "keep_mask", "shown", "note", "read_only"}
+USED = ({"count"}, {"bitmap"}, {"flags"}, {"unless"}, {"always"})
+ORDERS = {"sorted": {"at", "size", "by", "free"}, "kept": {"at", "size", "free"},
+          "keys": {"at", "size", "by", "flag"}, "chain": {"at", "stride", "next", "number"}}
 
 
 @dataclass(frozen=True)
@@ -132,6 +138,33 @@ class MembersField:
 
 
 @dataclass(frozen=True)
+class FlagField:
+    """One bit per entry, in a bitmap of its own; base is the entry's place in the list."""
+    name: str
+    spec: dict
+
+    @property
+    def label(self) -> str:
+        return self.spec["label"]
+
+    @property
+    def read_only(self) -> str:
+        return ""
+
+    def allowed(self) -> dict:
+        return {"values": [True, False]}
+
+    def read(self, image: bytes | bytearray, channels: dict[int, int | str], base: int = 0) -> bool:
+        return bool(image[self.spec["at"] + base // 8] >> base % 8 & 1)
+
+    def write(self, image: bytearray, value, channels: dict[int, int | str], base: int = 0) -> None:
+        if not isinstance(value, bool):
+            raise SettingError(f"{self.name} is true or false")
+        at, bit = self.spec["at"] + base // 8, 1 << base % 8
+        image[at] = image[at] | bit if value else image[at] & ~bit
+
+
+@dataclass(frozen=True)
 class RecordList:
     name: str
     label: str
@@ -140,18 +173,20 @@ class RecordList:
     used: dict
     blank: dict = field(repr=False)
     tables: dict = field(repr=False)
-    fields: dict[str, SettingField | MembersField] = field(repr=False)
+    fields: dict[str, SettingField | MembersField | FlagField] = field(repr=False)
     order: tuple[dict, ...] = ()
     counts: tuple[dict, ...] = ()
     current: tuple[dict, ...] = ()
+    transmits: dict = field(default_factory=dict)
     note: str = ""
 
     @property
     def numbers(self) -> range:
         return range(self.first, self.first + self.max)
 
-    def base(self, item: SettingField | MembersField, number: int) -> int:
-        return self.tables[item.table].start(number - self.first)
+    def base(self, item: SettingField | MembersField | FlagField, number: int) -> int:
+        index = number - self.first
+        return index if isinstance(item, FlagField) else self.tables[item.table].start(index)
 
     # Used entries -----------------------------------------------------------
 
@@ -167,6 +202,12 @@ class RecordList:
             return True
         if "count" in self.used:
             return index < self._count(image)
+        if "flags" in self.used:
+            return image[self.used["flags"]["at"] + index] == self.used["flags"]["used"]
+        if "unless" in self.used:
+            free = bytes.fromhex(self.used["unless"]["hex"])
+            start = self.tables[self.used["unless"]["table"]].start(index)
+            return image[start:start + len(free)] != free
         spec = self.used["bitmap"]
         return bool(image[spec["at"] + index // 8] >> index % 8 & 1) != spec.get("inverted", False)
 
@@ -185,6 +226,11 @@ class RecordList:
             image[spec["at"]:spec["at"] + spec["size"]] = (index + used).to_bytes(
                 spec["size"], spec.get("endian", "little"))
             return
+        if "flags" in self.used:
+            image[self.used["flags"]["at"] + index] = self.used["flags"]["used" if used else "free"]
+            return
+        if "unless" in self.used:
+            return   # the entry itself tells, see _blank
         spec = self.used["bitmap"]
         at, bit = spec["at"] + index // 8, 1 << index % 8
         image[at] = image[at] | bit if used != spec.get("inverted", False) else image[at] & ~bit
@@ -201,6 +247,9 @@ class RecordList:
                 data = data[:int(at)] + part + data[int(at) + len(part):]
             image[start:start + table.stride] = data
         image[kept["at"]:kept["at"] + kept["size"]] = count
+        for item in self.fields.values():
+            if isinstance(item, FlagField):
+                item.write(image, False, {}, self.base(item, number))
 
     # Entries ----------------------------------------------------------------
 
@@ -264,17 +313,29 @@ class RecordList:
                 held = int.from_bytes(image[at:at + size], order)
                 if held != item.spec["free"] or not pointer.get("if_set"):
                     image[at:at + size] = item.first_shown(image, self.base(item, number), held).to_bytes(size, order)
+        now = self.entry(image, number, channels)
+        for name, item in self.fields.items():
+            members = now.get(item.spec.get("within"))
+            if {name, item.spec.get("within")} & set(values) and members is not None and (
+                    isinstance(now.get(name), int) and now[name] > max(1, len(members))):
+                raise SettingError(f"{where}: {name} is {now[name]}, but {item.spec['within']} holds {len(members)}")
 
     def finish(self, image: bytearray, channels: dict[int, int | str]) -> None:
         """Bring what the radio keeps about the list as a whole in line with its entries."""
         entries = self.entries(image, channels) if self.order or self.counts else {}
-        keys = {spec["by"] for spec in self.order} | {spec["tag"]["field"] for spec in self.order if "tag" in spec} | {
+        keys = {spec["by"] for spec in self.order if "by" in spec} | {
+            spec[part]["field"] for spec in self.order for part in ("tag", "flag") if part in spec} | {
             spec["field"] for spec in self.counts if "field" in spec}
         for number, entry in entries.items():
             if not keys <= set(entry):
                 raise SettingError(f"{self.label} {number} holds a value the definition does not know, so the "
                                    "radio's order of them cannot be kept; change that entry on the radio first")
         for spec in self.order:
+            form = spec.get("form", "sorted")
+            if form != "sorted":
+                {"kept": self._keep_order, "keys": self._write_keys, "chain": self._write_chain}[form](
+                    image, spec, entries)
+                continue
             stored = [number - self.first + spec.get("add", 0)
                       for number, _ in sorted(entries.items(), key=lambda pair: pair[1][spec["by"]])]
             if "tag" in spec:
@@ -288,6 +349,39 @@ class RecordList:
             count = sum("field" not in spec or entry[spec["field"]] == spec["value"] for entry in entries.values())
             image[spec["at"]:spec["at"] + spec["size"]] = count.to_bytes(spec["size"], spec.get("endian", "little"))
         self._fix_current(image)
+
+    def _keep_order(self, image: bytearray, spec: dict, entries: dict[int, dict]) -> None:
+        """Numbers in the order the radio had them, new ones at the end."""
+        at, size, endian = spec["at"], spec["size"], spec.get("endian", "little")
+        held = [int.from_bytes(image[i:i + size], endian) for i in range(at, at + self.max * size, size)]
+        used = {number - self.first for number in entries}
+        stored = [n for n in dict.fromkeys(held) if n in used]
+        stored += sorted(used.difference(stored))
+        stored += [spec["free"]] * (self.max - len(stored))
+        image[at:at + self.max * size] = b"".join(n.to_bytes(size, endian) for n in stored)
+
+    def _write_keys(self, image: bytearray, spec: dict, entries: dict[int, dict]) -> None:
+        """A key and the number of each entry, sorted by the key: the BCD digits of a field,
+        one bit up, above a bit that is set when a choice holds one value."""
+        at, size, endian = spec["at"], spec["size"], spec.get("endian", "little")
+        flag = spec["flag"]
+        records = sorted((int(f"{entry[spec['by']]}", 16) << 1 | (entry[flag["field"]] == flag["value"]),
+                          number - self.first) for number, entry in entries.items())
+        data = b"".join(part.to_bytes(size, endian) for record in records for part in record)
+        image[at:at + 2 * self.max * size] = data.ljust(2 * self.max * size, b"\xff")
+
+    def _write_chain(self, image: bytearray, spec: dict, entries: dict[int, dict]) -> None:
+        """Records that each name an entry and the next record. How a radio links them around a
+        gap is not known, so there may be none."""
+        if list(entries) != list(self.numbers[:len(entries)]):
+            raise SettingError(f"{self.label}: the radio chains them, so they are kept without gaps from "
+                               f"{self.first} up")
+        for index in range(len(entries)):
+            start = spec["at"] + index * spec["stride"]
+            record = bytearray(spec["stride"])
+            record[spec["next"]] = index + 1 if index + 1 < len(entries) else 0xFF
+            record[spec["number"]] = index
+            image[start:start + spec["stride"]] = record
 
     def _fix_current(self, image: bytearray) -> None:
         """Keep each stored position (an entry and a pointer to one of its members) on a member
@@ -321,6 +415,9 @@ class RecordList:
     def covers(self) -> Iterator[tuple[int, int]]:
         """Ranges of the image (start, stop) that the list describes."""
         for item in self.fields.values():
+            if isinstance(item, FlagField):
+                yield item.spec["at"], item.spec["at"] + (self.max + 7) // 8
+                continue
             pieces = ranges(item.covers())
             for number in self.numbers:
                 base = self.base(item, number)
@@ -333,13 +430,16 @@ class RecordList:
             for at in (state["entry"], state["member"]):
                 yield at, at + self.fields[state["field"]].spec["size"]
         for spec in self.order:
-            yield spec["at"], spec["at"] + self.max * spec["size"]
+            step = spec["stride"] if "stride" in spec else spec["size"] * (2 if "flag" in spec else 1)
+            yield spec["at"], spec["at"] + self.max * step
         for spec in self.counts:
             yield spec["at"], spec["at"] + spec["size"]
         if "count" in self.used:
             yield self.used["count"]["at"], self.used["count"]["at"] + self.used["count"]["size"]
         if "bitmap" in self.used:
             yield self.used["bitmap"]["at"], self.used["bitmap"]["at"] + (self.max + 7) // 8
+        if "flags" in self.used:
+            yield self.used["flags"]["at"], self.used["flags"]["at"] + self.max
 
 
 def ranges(offsets: set[int]) -> list[tuple[int, int]]:
@@ -362,13 +462,20 @@ def parse_lists(raw: dict, make_tables, first_channel: int, image_size: int, whe
         missing = [key for key in ("label", "max", "tables", "used", "fields") if key not in spec]
         if missing:
             raise SettingError(f"{here}: missing {', '.join(missing)}")
-        if name == CHANNELS or set(spec["used"]) not in ({"count"}, {"bitmap"}, {"always"}):
-            raise SettingError(f"{here}: a list needs its own name, and used is a count, a bitmap or always")
+        if name == CHANNELS or set(spec["used"]) not in USED:
+            raise SettingError(f"{here}: a list needs its own name, and used is a count, a bitmap, flags, unless "
+                               "or always")
         tables = make_tables(spec["tables"])
         sizes = {key: table.stride for key, table in tables.items()}
         table = next(iter(tables))
         fields = {}
         for key, item in spec["fields"].items():
+            if item.get("kind") == "flag":
+                if set(item) - {"kind", "label", "at", "note"} or not {"label", "at"} <= set(item) or not (
+                        0 <= item["at"] <= image_size - (int(spec["max"]) + 7) // 8):
+                    raise SettingError(f"{here}: {key}: a flag has a label and at, the bitmap's place in the image")
+                fields[key] = FlagField(key, item)
+                continue
             if item.get("kind") != "members":
                 fields.update(parse_fields({key: item}, sizes, table, here))
                 continue
@@ -387,12 +494,28 @@ def parse_lists(raw: dict, make_tables, first_channel: int, image_size: int, whe
                 raise SettingError(f"{here}: {key} runs past the table entry")
         lists[name] = RecordList(name, spec["label"], firsts[name], int(spec["max"]), spec["used"],
                                  spec.get("blank", {}), tables, fields, tuple(spec.get("order", ())),
-                                 tuple(spec.get("counts", ())), tuple(spec.get("current", ())), spec.get("note", ""))
+                                 tuple(spec.get("counts", ())), tuple(spec.get("current", ())),
+                                 spec.get("transmits", {}), spec.get("note", ""))
         named = [(key, one[key]) for one in (*lists[name].order, *lists[name].counts) for key in ("by", "field")
-                 if key in one] + [("tag", one["tag"]["field"]) for one in lists[name].order if "tag" in one]
+                 if key in one] + [(part, one[part]["field"]) for one in lists[name].order for part in ("tag", "flag")
+                                   if part in one]
         if any(fields[key].kind != "choice" if part != "by" else not fields[key].spec.get("needed")
                for part, key in named if key in fields) or any(key not in fields for _, key in named):
-            raise SettingError(f"{here}: order goes by a needed field, and tag and counts name a choice")
+            raise SettingError(f"{here}: order goes by a needed field, and tag, flag and counts name a choice")
+        if any(one.get("form", "sorted") not in ORDERS or not ORDERS[one.get("form", "sorted")] <= set(one)
+               for one in lists[name].order):
+            raise SettingError(f"{here}: order needs " + "; ".join(
+                f"for {form} {', '.join(sorted(keys))}" for form, keys in ORDERS.items()))
+        if any(not isinstance(fields.get(item.spec["within"]), MembersField)
+               for item in fields.values() if "within" in item.spec):
+            raise SettingError(f"{here}: within names no members field")
+        if lists[name].transmits and (lists[name].transmits.get("freq") not in fields
+                                      or "mode" not in lists[name].transmits):
+            raise SettingError(f"{here}: transmits needs freq, a field, and a mode")
+        unless = spec["used"].get("unless")
+        if unless and (unless["table"] not in tables or set(bytes.fromhex(unless["hex"])) != {
+                spec.get("blank", {}).get(unless["table"], {}).get("fill", 0)}):
+            raise SettingError(f"{here}: unless needs a table whose blank fill is those bytes")
         if any("free" not in fields[state["field"]].spec for state in lists[name].current):
             raise SettingError(f"{here}: current needs a field whose members have slots (free)")
         if any(table.start(lists[name].max - 1) + table.stride > image_size for table in tables.values()):

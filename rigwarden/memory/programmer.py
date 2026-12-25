@@ -6,7 +6,8 @@ A write goes through four gates, all on the station host:
 2. the plan has no problems: every channel it adds or changes fits the radio, and
    every one that can transmit does so inside the licence profile (or outside the
    radio's own transmit ranges, where the radio cannot key at all); a VFO whose
-   settings it changes is held to the same rule, and read-only settings stay as they are;
+   settings it changes and a list entry with a transmit frequency are held to the same
+   rule, and read-only settings stay as they are;
 3. the plan was made from the rig's latest backup;
 4. the operator confirms that one write, through the client, by typing the code
    shown with the changes.
@@ -97,9 +98,9 @@ class Programmer:
                 raise DefinitionError(f"rig {rig_id}: no radio definition {link.radio!r}; "
                                       f"known: {', '.join(sorted(definitions))}")
             definition = definitions[link.radio]
-            if link.firmware and "firmware_markers" not in definition.protocol:
+            if link.firmware and not {"firmware_markers", "write_versions"} & definition.protocol.keys():
                 raise DefinitionError(f"rig {rig_id}: memory.firmware has no use with {link.radio}, whose "
-                                      "definition has no firmware_markers")
+                                      "definition has no firmware_markers or write_versions")
             self._protocol(link, definition)
 
     def _protocol(self, link, definition: RadioDefinition):
@@ -264,10 +265,17 @@ class Programmer:
         definition.apply_checksums(work)
         diff = _diff(definition, base, bytes(work))
         settings_diff = _settings_diff(definition, base, bytes(work))
+        lists_diff = _lists_diff(definition, base, bytes(work))
         kept_settings = {} if kept is None else definition.setting_values(kept)
         settings_now = definition.setting_values(work)
         for vfo, problem in self._vfo_problems(definition, work, {item["name"] for item in settings_diff}):
             if kept is not None and all(kept_settings.get(name) == settings_now.get(name) for name in vfo.values()):
+                warnings.append(f"{problem} (as in backup {restore})")
+            else:
+                problems.append(problem)
+        for item, problem in self._list_problems(definition, work, lists_diff):
+            now, was = ({} if image is None else definition.list_entries(image, item["list"]) for image in (work, kept))
+            if was.get(item["number"]) == now[item["number"]]:
                 warnings.append(f"{problem} (as in backup {restore})")
             else:
                 problems.append(problem)
@@ -291,7 +299,6 @@ class Programmer:
                 warnings.append(f"channel {ch.number} (unchanged) transmits outside the licence: {reason}")
         meta = self.store.save(bytes(work), {"radio": definition.id, "rig": rig_id, "source": "plan",
                                              "parent": base_id})
-        lists_diff = _lists_diff(definition, base, bytes(work))
         warnings = _untried(definition, diff, settings_diff, lists_diff) + warnings
         self._expire()
         plan = Plan(id=secrets.token_hex(4), rig=rig_id, radio=definition.id, base=base_id, image=meta["id"],
@@ -330,6 +337,22 @@ class Programmer:
                 problems.append((vfo, f"{vfo['name']}: transmit not allowed: {reason}"))
         return problems
 
+    def _list_problems(self, definition: RadioDefinition, work: bytearray,
+                       changed: list[dict]) -> list[tuple[dict, str]]:
+        """The changed list entries the radio may transmit on that fail the licence check, each with the reason."""
+        problems = []
+        for item in changed:
+            entries = definition.lists[item["list"]]
+            entry = definition.list_entries(work, item["list"]).get(item["number"], {}) if entries.transmits else {}
+            hz = entry.get(entries.transmits.get("freq"))
+            if not isinstance(hz, int):
+                continue
+            ok, reason = tx_verdict(Channel(definition.first, hz, mode=entries.transmits["mode"]), definition,
+                                    self.profile, self.max_power)
+            if not ok:
+                problems.append((item, f"{item['label']} {item['number']}: transmit not allowed: {reason}"))
+        return problems
+
     @staticmethod
     def _merge(definition: RadioDefinition, work: bytearray, fields: dict, whole: bool) -> Channel:
         if "number" not in fields:
@@ -344,7 +367,11 @@ class Programmer:
         else:
             merged = dict(fields)
         if current is not None:
-            merged["extra"] = {**current.extra, **fields.get("extra", {})}
+            # What a new mode needs must be given: the values held under the old mode mean nothing.
+            needed = definition.spec["mode_needs"].get(merged.get("mode"), ()) if (
+                merged.get("mode") != current.mode) else ()
+            held = {name: value for name, value in current.extra.items() if name not in needed}
+            merged["extra"] = {**held, **fields.get("extra", {})}
         if not merged.get("power"):
             merged["power"] = current.power if current else definition.default_power()
         channel = channel_from_dict(merged)

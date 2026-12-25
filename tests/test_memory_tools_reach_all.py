@@ -4,7 +4,7 @@ import pytest
 
 from rigwarden.config import load_config
 from rigwarden.memory.channel import Channel
-from rigwarden.memory.lists import MembersField
+from rigwarden.memory.lists import FlagField, MembersField
 from rigwarden.server import Station, build_server
 from rigwarden.wsjtx import WsjtxListener
 from tests.test_memory_definitions import DEFS, blank
@@ -47,6 +47,8 @@ def another(item, held, numbers):
     """A value the field takes that differs from what it holds."""
     if isinstance(item, MembersField):
         values = [[numbers[0]], []]
+    elif isinstance(item, FlagField):
+        values = [True, False]
     elif item.kind == "channel":
         values = numbers
     elif item.kind == "mode_variant":
@@ -117,5 +119,6 @@ def test_every_special_channel_and_list_can_be_planned(tools, definition):
         editable = {key: f for key, f in item.fields.items() if not f.read_only}
         wanted = {key: another(f, held.get(key), numbers) for key, f in editable.items()}
         plan = call("memory_plan", rig_id="ht", lists={name: {str(number): wanted}})
+        assert plan["lists"], (name, wanted, plan["problems"])
         shown = {key: after for key, (_, after) in plan["lists"][0]["fields"].items()}
         assert {key: shown.get(key) for key in wanted} == wanted, plan["problems"]

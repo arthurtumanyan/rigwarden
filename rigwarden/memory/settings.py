@@ -7,7 +7,8 @@ values the radio takes. ``RADIOS.md`` describes the format. Kinds:
   shown as ``stored * scale + add``; ``special`` names stored values such as "off";
 - ``choice``: one of a list of named values;
 - ``bool``: on or off;
-- ``text`` and ``digits``: characters, or one index into a digit list per byte;
+- ``text`` and ``digits``: characters, or one index into a digit list per byte (or per
+  half byte, ``packed``);
 - ``channel``: a memory number, or None;
 - ``tone``: a CTCSS or DCS tone as channels write it, "" for none;
 - ``mode_variant``: for a channel, which of the forms of its mode it has, such as
@@ -34,14 +35,14 @@ KINDS = {
     "choice": {"endian", "values"},
     "bool": {"inverted"},
     "text": {"pad", "charset", "pattern", "full", "length_at"},
-    "digits": {"pad", "digits", "digits_when", "full"},
+    "digits": {"pad", "digits", "digits_when", "full", "packed", "length_at"},
     "channel": {"endian", "none", "sets"},
     "tone": {"endian", "none", "ctcss_min", "reversed_add", "dcs"},
     "mode_variant": {"values"},
 }
 COMMON = {"label", "group", "kind", "at", "table", "size", "shift", "width", "copies", "also", "from_freq",
           "when", "differs_from", "transmits_on_receive", "note", "read_only", "count", "items", "stride", "first",
-          "refers_to", "needed"}
+          "refers_to", "refers_in", "within", "needed"}
 
 
 @dataclass(frozen=True)
@@ -95,7 +96,12 @@ class SettingField:
         if self.kind == "channel":
             return {"channel": "a used memory number" + (" or null" if "none" in spec else ""),
                     **({"or_special": spec["sets"]} if "sets" in spec else {})}
-        return {"length": self.size, "characters": spec["charset" if self.kind == "text" else "digits"]}
+        return {"length": self.length, "characters": spec["charset" if self.kind == "text" else "digits"]}
+
+    @property
+    def length(self) -> int:
+        """How many characters a text or a code holds."""
+        return self.size * (2 if self.spec.get("packed") else 1)
 
     def _ranges(self) -> list[list[int]]:
         return self.spec.get("ranges") or [[self.spec["min"], self.spec["max"]]]
@@ -134,7 +140,14 @@ class SettingField:
                 raise unknown
             return text
         if self.kind == "digits":
-            used = raw.partition(bytes([spec["pad"]]))[0]
+            if spec.get("packed"):
+                raw = bytes(digit for byte in raw for digit in (byte >> 4, byte & 0x0F))
+            if "length_at" in spec:
+                if image[base + spec["length_at"]] > len(raw):
+                    raise unknown
+                used = raw[:image[base + spec["length_at"]]]
+            else:
+                used = raw.partition(bytes([spec["pad"]]))[0]
             if any(b >= len(spec["digits"]) or spec["digits"][b] == " " for b in used):
                 raise unknown
             return "".join(spec["digits"][b] for b in used)
@@ -239,19 +252,22 @@ class SettingField:
         spec = self.spec
         if not isinstance(value, str):
             raise SettingError(f"{self.name} is a text")
-        if len(value) > self.size:
-            raise SettingError(f"{self.name} is longer than {self.size} characters")
+        if len(value) > self.length:
+            raise SettingError(f"{self.name} is longer than {self.length} characters")
         known = spec["charset"] if self.kind == "text" else spec["digits"].replace(" ", "")
         bad = sorted({c for c in value if c not in known})
         if bad:
             raise SettingError(f"{self.name} cannot hold {''.join(bad)!r}")
-        if spec.get("full") and value and len(value) != self.size:
-            raise SettingError(f"{self.name} needs {self.size} characters, or none")
+        if spec.get("full") and value and len(value) != self.length:
+            raise SettingError(f"{self.name} needs {self.length} characters, or none")
         if "pattern" in spec and value and not re.search(spec["pattern"], value):
             raise SettingError(f"{self.name} cannot be {value!r}: {spec.get('note', spec['pattern'])}")
         data = (value.encode("latin-1") if self.kind == "text"
                 else bytes(spec["digits"].index(c) for c in value))
-        return data.ljust(self.size, bytes([spec["pad"]]))
+        data = data.ljust(self.length, bytes([spec["pad"]]))
+        if spec.get("packed"):
+            return bytes(high << 4 | low for high, low in zip(data[::2], data[1::2]))
+        return data
 
     def write(self, image: bytearray, value, channels: dict[int, int | str], base: int = 0) -> None:
         """Store a value, with its copies and the bytes that go with it."""

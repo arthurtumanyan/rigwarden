@@ -175,12 +175,17 @@ class FakeFt70(FakePort):
 
 class FakeAnytone(FakePort):
     """An AnyTone DMR radio: program mode, identification, then 16-byte reads and writes
-    in a sparse memory that reads as 0xFF where nothing was written."""
+    in a sparse memory that reads as 0xFF where nothing was written. As a real D878UVII, it
+    stores what it was sent when END restarts it, replaces whole banks, and drops it all when
+    a block is read after a write."""
+
+    BANK = 0x20000
 
     def __init__(self, model: str = "D878UV2", version: str = "V100"):
         super().__init__()
         self.model, self.version = model, version
         self.memory: dict[int, bytes] = {}
+        self.received: dict[int, bytes] = {}
         self.buffer = bytearray()
         self.program = False
         self.writes: list[int] = []
@@ -209,10 +214,15 @@ class FakeAnytone(FakePort):
             elif bytes(buf[:3]) == b"END":
                 del buf[:3]
                 self.program = False
+                banks = {addr // self.BANK for addr in self.received}
+                self.memory = {addr: data for addr, data in self.memory.items() if addr // self.BANK not in banks}
+                self.memory.update(self.received)
+                self.received.clear()
                 self.output += b"\x06"
             elif buf[0] == ord("R") and len(buf) >= 6:
                 addr = int.from_bytes(buf[1:5], "big")
                 del buf[:6]
+                self.received.clear()
                 body = addr.to_bytes(4, "big") + b"\x10" + self.peek(addr, 16)
                 self.output += b"W" + body + bytes([sum(body) & 0xFF, 0x06])
             elif buf[0] == ord("W") and len(buf) >= 24:
@@ -220,7 +230,8 @@ class FakeAnytone(FakePort):
                 del buf[:24]
                 addr = int.from_bytes(frame[1:5], "big")
                 assert sum(frame[1:22]) & 0xFF == frame[22] and frame[23] == 0x06
-                self.poke(addr, frame[6:22])
+                assert addr % self.BANK != self.BANK - 16   # the radio's own mark
+                self.received[addr] = frame[6:22]
                 self.writes.append(addr)
                 self.output += b"\x06"
             else:

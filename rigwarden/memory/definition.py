@@ -468,6 +468,9 @@ class RadioDefinition:
         if channel.mode in self.spec.get("mode_read_only", ()) and (old is None or old.mode != channel.mode):
             raise ChannelError(f"channel {number}: {channel.mode} channels need settings this definition "
                                "does not cover; create them on the radio or with its own software")
+        missing = [name for name in self.spec["mode_needs"].get(channel.mode, ()) if name not in channel.extra]
+        if missing and (old is None or old.mode != channel.mode):
+            raise ChannelError(f"channel {number}: a {channel.mode} channel needs extra {', '.join(missing)}")
         reasons = self.check(channel, old)
         if reasons:
             raise ChannelError(f"channel {number}: " + "; ".join(reasons))
@@ -733,7 +736,8 @@ class RadioDefinition:
         for ch in self.channels(image)[0]:
             found |= {(f"channel {ch.number}", self.extras[name].spec["refers_to"], value)
                       for name, value in ch.extra.items()
-                      if "refers_to" in self.extras[name].spec and not isinstance(value, str)}
+                      if "refers_to" in self.extras[name].spec and not isinstance(value, str)
+                      and ch.mode in self.extras[name].spec.get("refers_in", self.modes)}
         for name, held in self.setting_values(image).items():
             target = self.settings[name].spec.get("refers_to")
             if target and held["value"] is not None and not isinstance(held["value"], str):
@@ -1147,6 +1151,7 @@ def parse_definition(raw: dict, path: Path | None = None) -> RadioDefinition:
         _need(spec, key, f"{where} channels")
     spec["freq"] = _num(spec["freq"])
     spec["mode_read_only"] = tuple(spec["mode"].get("read_only", ()))
+    spec["mode_needs"] = spec["mode"].get("needs", {})
     spec["mode"] = _parse_choice(spec["mode"], f"{where} mode")
     unknown_modes = set(spec["mode"].values) - set(BANDWIDTH_HZ)
     if unknown_modes:
