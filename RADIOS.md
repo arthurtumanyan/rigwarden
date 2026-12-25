@@ -8,16 +8,19 @@ Handhelds without CAT usually have a programming cable that reads and writes the
 | --- | --- |
 | memory_radios | Radio definitions, rigs with a programming cable, write switch and latest backup of each |
 | memory_backup | Read a radio's memory into a stored image |
+| memory_backups | Every backup of a radio, newest first |
 | memory_channels | Used channels of an image |
 | memory_settings | Settings of an image (menu settings, VFOs, DTMF codes, texts) with the values each takes |
 | memory_lists | Lists of an image beside its channels (zones, scan lists, contacts, messages), on radios whose definition has them |
-| memory_plan | Edits on the latest backup: channel changes, clears, CHIRP CSV rows, settings and list entries; nothing is sent |
+| memory_plan | Edits on the latest backup: channel changes, clears, CHIRP CSV rows, settings and list entries, or an earlier backup put back; nothing is sent |
 | memory_write | Write a plan after the operator confirms it |
 | memory_verify | Read the radio back after a write and compare it byte for byte with the written image |
 | memory_diff | Channel, setting and list differences between two images |
 | memory_export | An image as a CHIRP .img file on the host, or as CHIRP CSV text |
 
 A normal session: `memory_backup`, `memory_channels`, `memory_plan`, `memory_write`, then `memory_verify` with the written image. Radios that do not confirm the data they receive (the FT-70D) report `verified: false` from `memory_write`; only `memory_verify` shows what they hold.
+
+To undo a write, or to put a radio back as it was, plan with `restore` and the image id of an earlier backup (`memory_backups`): `{"rig_id": "uv82", "restore": "c360b844e5c4"}`. Take a fresh `memory_backup` first, as for every plan. Everything rigwarden can write goes back, bytes nobody has documented included; calibration and band limits stay as the radio has them. A channel or VFO that transmits outside the licence profile does not stop a restore when the backup holds it like that: the plan warns about it instead. A backup read with another firmware version is refused.
 
 A UV-82 did not answer a read that began right after another one, so on the UV-5R and UV-82 rigwarden leaves 5 seconds between two transfers. `memory_verify` straight after `memory_write` takes that much longer.
 
@@ -87,11 +90,18 @@ What each image holds:
 
 On a UV-5R with firmware before BFB291, voice prompts, tuning steps, squelch thresholds and band limits are stored differently and are left out.
 
-What has been tried on a radio so far: channel writes on the UV-82 and the FT-70D. On the UV-82 two settings, the squelch level and the first power-on line, were also written, read back exactly and restored to the first backup byte for byte; whether the radio then behaved accordingly was not checked. The FT-70D settings were also read from a real radio's image, where the values, the spare copies and their sums agree. Settings writes on every other radio, and everything on the UV-5R, UV-K5 and D878UVII, have only been tried on a simulated radio. So have the banks, the special channels and the VFO tones. On the DM-1702 a channel name was written, read back after the radio's restart and restored: every other block of the backup stayed as it was. Memory outside the backup was not compared. Its other channel fields, new channels, VFOs, settings, zones, contacts, group lists, scan list names and messages have been written to a simulated radio only, and how a channel names its transmit contact is unconfirmed; the home channels were also read from a real FT-70D's image and hold the frequencies one expects there, in ascending order.
+## What was tried on a real radio
 
-## Undoing a write
+| Radio | Written to a real radio | Only tried on a simulated radio |
+| --- | --- | --- |
+| UV-82 | channel 127 added and cleared; squelch and the first power-on line changed and restored; every read-back matched byte for byte. Whether the radio then behaved accordingly was not checked | the other settings, among them VFO tones |
+| FT-70D | channel 900 added and cleared; the memory read back matched byte for byte | settings, banks, skip search, PMS and home channels. They read sensibly from a real radio's memory |
+| UV-5R | nothing | everything |
+| UV-K5 | nothing | everything |
+| DM-1702 | firmware V02.02.022: channel 14 renamed and restored; the memory read back matched byte for byte | every other field of a channel, new channels, settings, VFOs, zones, contacts, group lists, scan list names and messages. They read sensibly from that radio's memory; how a channel names its transmit contact is unconfirmed |
+| D878UVII | nothing: on 2026-12-25 the radio confirmed a write and did not store it | everything |
 
-Take a new backup, then plan `{"restore": "<id of the earlier backup>"}` and confirm it with `memory_write`. The plan puts back everything that differs and passes the same checks as any other. Only backups read from the same rig with the same firmware can be put back. What a backup does not hold cannot be put back.
+`tried_on_radio` in each definition holds this record, and `memory_radios` shows it with `not_tried_on_radio`. A plan that changes something from the second list carries a warning, and the operator sees it above the code that confirms the write. It is not refused: take a fresh backup, write one small change first, and check the radio before going on.
 
 ## What stops a write
 
@@ -140,6 +150,7 @@ A radio with a new clone protocol needs a class in `rigwarden/memory/protocols.p
 A definition is JSON with `"format": "rigwarden-radio/1"`. Offsets are bytes in the image; numbers in Hz.
 
 - `id`, `vendor`, `model`, `notes`, `sources`
+- `tried_on_radio`: what was written to a real radio of this kind and read back, as text with the date, for any of `channels`, `special_channels`, `settings` and the names of `lists`. Leave out what was not; a plan that changes it then carries a warning
 - `chirp`: vendor, model and class name written into exported .img files, and `firmware_key` if CHIRP wants the firmware in its metadata
 - `protocol`: `name` plus the protocol's settings (baud, identification bytes, write ranges, block sizes)
 - `image`: `size`, optional `magic` (`at`, `hex`) the image must carry, optional `checksums` (`start`, `stop`, `at`: sum of bytes start to stop, low 8 bits, stored at `at`)

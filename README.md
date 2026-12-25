@@ -20,8 +20,8 @@ No code in this phase can key a transmitter. The rigctld client sends only comma
 | contest_check | Dupe and new-multiplier check before working a station |
 | contest_score | QSOs, dupes, points, multipliers, claimed score, QSOs needing attention |
 | log_export_cabrillo | A contest session as a Cabrillo 3.0 log |
-| memory_radios, memory_backup, memory_channels, memory_settings, memory_lists, memory_diff, memory_verify | Channels, settings and lists of radios on a programming cable |
-| memory_plan, memory_write | Plan edits of channels and settings and write them after the operator confirms |
+| memory_radios, memory_backup, memory_backups, memory_channels, memory_settings, memory_lists, memory_diff, memory_verify | Channels, settings and lists of radios on a programming cable |
+| memory_plan, memory_write | Plan edits of channels, settings and lists, or put an earlier backup back, and write after the operator confirms |
 | memory_export | A memory image as a CHIRP .img file or CHIRP CSV |
 | audit_tail | Hash-chained audit log of every call |
 

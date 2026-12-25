@@ -179,19 +179,11 @@ def test_a_backup_is_put_back(dm1702):
     assert not error, result
     ok(dm1702, "memory_verify", {"rig_id": "dm", "image_id": plan["image"]})
 
-    error, reason, _ = run(dm1702, "memory_plan", {"rig_id": "dm", "restore": first, "clear": [23]})
-    assert error and "whole backup" in reason
-    unread = ok(dm1702, "memory_plan", {"rig_id": "dm", "settings": {"squelch_fm": 9}})["image"]
-    error, reason, _ = run(dm1702, "memory_plan", {"rig_id": "dm", "restore": unread})
-    assert error and "not a backup read from dm" in reason
     back = ok(dm1702, "memory_plan", {"rig_id": "dm", "restore": first})
-    assert back["writable"] and back["restores"] == first and back["image"] == first
+    assert back["writable"] and back["image"] == first
     error, result, asked = run(dm1702, "memory_write", {"plan_id": back["id"]}, type_code)
-    assert not error and f"Write backup {first} ({back['changed_bytes']} bytes differ)" in asked[0]
+    assert not error and f"Write backup {first} ({back['bytes_changed']} bytes differ)" in asked[0]
     assert ok(dm1702, "memory_backup", {"rig_id": "dm"})["image"] == first
-    same = ok(dm1702, "memory_plan", {"rig_id": "dm", "restore": first})
-    error, reason, _ = run(dm1702, "memory_write", {"plan_id": same["id"]}, type_code)
-    assert error and "changes nothing" in reason
 
 
 def test_write_disabled_and_stale_plans(setup):
@@ -359,3 +351,69 @@ def test_uv82_is_left_alone_between_transfers(tmp_path, refuse):
     after = ok(server, "memory_backup", {"rig_id": "uv82"})
     assert (after["image"] == plan["image"]) == (not refuse)
     assert len(pauses) == 3 and all(4 < seconds <= 5 for seconds in pauses)
+
+
+def uv82_server(tmp_path, memory):
+    """A server with a UV-82 on its cable, turned off and on before each transfer."""
+    radio = FakeUv5r(bytes(memory), MAGIC_UV82, IDENT)
+    link = {"radio": "baofeng-uv-82", "port": "/dev/uv82", "write": True, "firmware": "???????"}
+
+    def open_port(path, baud, timeout):
+        radio.power_cycle()
+        return radio
+
+    station = Station(load_config(write_config(tmp_path, rigs=[{"id": "uv82", "memory": link}])),
+                      WsjtxListener("127.0.0.1", 0), open_port=open_port)
+    station.programmer.sleep = lambda seconds: None
+    return build_server(station), radio
+
+
+def test_an_earlier_backup_goes_back_whole(tmp_path):
+    memory = uv5r_memory(b"???????")
+    memory[:0x20] = bytes.fromhex("00505614005056140000000000000040" "00005246000052460000000000000040")
+    memory[0x1000:0x1020] = b"HOME".ljust(16, b"\xff") + b"GMRS".ljust(16, b"\xff")   # 1 is outside the licence
+    server, radio = uv82_server(tmp_path, memory)
+    first = ok(server, "memory_backup", {"rig_id": "uv82"})["image"]
+    before = bytes(radio.memory)
+    plan = ok(server, "memory_plan", {"rig_id": "uv82", "clear": [1], "settings": {"squelch": 5}, "changes": [
+        {"number": 0, "name": "NEW"}, {"number": 5, "freq_hz": 145_500_000}]})
+    assert run(server, "memory_write", {"plan_id": plan["id"]}, type_code)[0] is False
+    radio.memory[0x0E50] = 0x5A                              # nobody has documented this byte
+    radio.memory[0x18A0] = 0x11                              # never read or written: outside the image
+    ok(server, "memory_backup", {"rig_id": "uv82"})
+    listed = ok(server, "memory_backups", {"rig_id": "uv82"})["backups"]
+    assert len(listed) == 2 and listed[1]["image"] == first and listed[0]["read"].startswith("20")
+
+    plan = ok(server, "memory_plan", {"rig_id": "uv82", "restore": first})
+    assert plan["problems"] == [] and plan["restores"] == first and plan["bytes_changed"] > 40
+    assert [(c["number"], c["change"]) for c in plan["changes"]] == [(0, "changed"), (1, "added"), (5, "cleared")]
+    assert any("channel 1 transmits outside the licence, as in backup" in text for text in plan["warnings"])
+    error, result, asked = run(server, "memory_write", {"plan_id": plan["id"]}, type_code)
+    assert not error, result
+    assert f"Write backup {first} (" in asked[0] and "WARNING: channel 1 transmits outside" in asked[0]
+    radio.memory[0x18A0] = before[0x18A0]
+    assert bytes(radio.memory) == before
+    assert ok(server, "memory_verify", {"rig_id": "uv82", "image_id": first})["matches"]
+
+    refused = ok(server, "memory_plan", {"rig_id": "uv82", "restore": first, "changes": [{"number": 1, "name": "X"}]})
+    assert len(refused["problems"]) == 1 and "channel 1: transmit not allowed" in refused["problems"][0]
+    error, reason, _ = run(server, "memory_write", {"plan_id": ok(server, "memory_plan", {
+        "rig_id": "uv82", "restore": first})["id"]}, type_code)
+    assert error and "changes nothing" in reason
+
+
+def test_a_restore_keeps_calibration_and_refuses_another_radio(tmp_path):
+    server, radio = uv82_server(tmp_path, uv5r_memory(b"???????"))
+    first = ok(server, "memory_backup", {"rig_id": "uv82"})["image"]
+    radio.memory[0x1F60] = 0x22                              # a squelch threshold
+    radio.memory[0x0E20] = 4
+    ok(server, "memory_backup", {"rig_id": "uv82"})
+    plan = ok(server, "memory_plan", {"rig_id": "uv82", "restore": first})
+    assert plan["bytes_changed"] == 1 and [s["name"] for s in plan["settings"]] == ["squelch"]
+    assert any(text.startswith("1 bytes differ from backup") for text in plan["warnings"])
+    error, reason, _ = run(server, "memory_plan", {"rig_id": "uv82", "restore": plan["image"]})
+    assert error and "is no backup of uv82" in reason
+    radio.memory[0x1EC0 + 48:0x1EC0 + 62] = b"N822413".ljust(14, b"\x00")
+    ok(server, "memory_backup", {"rig_id": "uv82"})
+    error, reason, _ = run(server, "memory_plan", {"rig_id": "uv82", "restore": first})
+    assert error and "read with version '???????' and the radio now has 'N822413'" in reason
