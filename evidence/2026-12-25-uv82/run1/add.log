@@ -1,0 +1,19 @@
+ok: only serial port is the CH340: ['ttyUSB0']
+ok: no earlier run recorded
+backup 1 {"image": "229195ad26f9", "radio": "baofeng-uv-82", "info": {"ident": "aa307904000520dd", "version": "???????", "firmware_supported": true}, "used_channels": 21, "undecodable": []}
+backup 2 {"image": "229195ad26f9", "radio": "baofeng-uv-82", "info": {"ident": "aa307904000520dd", "version": "???????", "firmware_supported": true}, "used_channels": 21, "undecodable": []}
+ok: both backups identical
+ok: 21 channels used, 127 empty
+ok: firmware_supported is true
+base 229195ad26f9
+plan {"id": "557d5fce", "rig": "uv82", "radio": "baofeng-uv-82", "base": "229195ad26f9", "image": "ce7de30ecd7f", "changes": [{"number": 127, "change": "added", "before": null, "after": {"number": 127, "freq_hz": 145500000, "name": "Test", "duplex": "off", "offset_hz": 0, "mode": "FM", "tx_tone": "", "rx_tone": "", "power": "Low", "skip": false, "tx_hz": null}, "fields": [], "transmit": "receive only"}], "problems": [], "warnings": "19 about unchanged channels", "created": 1798202418.1344392, "writable": true}
+ok: 127 is the only change, no problems
+ok: changed bytes are all in slot 127
+Write 1 channel change(s) to Baofeng UV-82 (uv82, /dev/serial/by-id/usb-1a86_USB_Serial-if00-port0):
+  127: added 145.5000 MHz FM no TX 'Test'
+Type 90B2 to write, or decline.
+WRITING 16:40:18
+write {"blocks_written": 2, "verified": false, "image": "ce7de30ecd7f", "changes": 1, "next": "the radio did not confirm the data; read it back with memory_verify (Yaesu: put the radio in clone mode and start sending on it)"}
+verify {"image": "ce7de30ecd7f", "backup": "ce7de30ecd7f", "matches": true, "differing_bytes": 0, "changes": []}
+ok: read-back matches the plan image
+STAGE DONE add

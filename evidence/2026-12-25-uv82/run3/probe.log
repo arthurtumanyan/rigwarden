@@ -1,0 +1,56 @@
+    0.0146 OPEN slow=True
+    0.0146   in_waiting=0
+    0.0146 TX 50
+    0.0247   in_waiting=0
+    0.0247 TX bb
+    0.0348   in_waiting=0
+    0.0349 TX ff
+    0.0450   in_waiting=0
+    0.0450 TX 20
+    0.0552   in_waiting=0
+    0.0553 TX 13
+    0.0654   in_waiting=0
+    0.0656 TX 01
+    0.0758   in_waiting=0
+    0.0759 TX 05
+    0.0860 RX 06  [asked 1, took 0 ms]
+    0.0860   WATCH before write: in_waiting=0
+    0.3868   WATCH END in_waiting=0
+    0.3869 TX 02
+    0.3984 RX aa  [asked 1, took 12 ms]
+    0.3985 RX 30  [asked 1, took 0 ms]
+    0.3986 RX 79  [asked 1, took 0 ms]
+    0.3986 RX 04  [asked 1, took 0 ms]
+    0.3987 RX 00  [asked 1, took 0 ms]
+    0.3988 RX 05  [asked 1, took 0 ms]
+    0.3988 RX 20  [asked 1, took 0 ms]
+    0.3989 RX dd  [asked 1, took 0 ms]
+    0.3989   WATCH before write: in_waiting=0
+    0.6991   WATCH END in_waiting=0
+    0.6992 TX 06
+    0.7034 RX 06  [asked 1, took 4 ms]
+    0.7034   WATCH before write: in_waiting=0
+    1.0047   WATCH END in_waiting=0
+    1.0048 TX 53 1e 80 40
+    1.0516 RX 58  [asked 1, took 47 ms]
+    1.0517 RX 1e 80 40  [asked 3, took 0 ms]
+    1.0911 RX b5 b5 b5 b5 b5 b5 b5 b5 b5 b5 b5 b5 b5 ff ff ff 65 65 65 65 65 65 65 65 65 65 65 65 65 ff ff ff 46 46 46 46 46 46 46 46 46 46 46 46 46 ff ff ff 02 03 03 03 02 02 01 01 01 01 01 ff ff ff ff ff  [asked 64, took 39 ms]
+    1.0912   WATCH before write: in_waiting=0
+    1.3918   WATCH END in_waiting=0
+    1.3920 TX 06
+    1.3921   WATCH after closing 06: in_waiting=0
+    2.3923   WATCH END in_waiting=0
+    2.3924   WATCH before write: in_waiting=0
+    2.6926   WATCH END in_waiting=0
+    2.6927 TX 53 1e c0 40
+    2.7001 RX 06  [asked 1, took 7 ms]
+    2.7405 RX 58 1e c0 40  [asked 4, took 40 ms]
+    2.7798 RX ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff 31 35 31 31 32 33 48 ff ff ff ff ff ff ff ff ff 57 45 4c 43 4f 4d 45 20 20 20 20 20 20 20 ff ff 3f 3f 3f 3f 3f 3f 3f ff ff ff ff ff ff ff ff ff  [asked 64, took 39 ms]
+    2.7798   WATCH before write: in_waiting=0
+    3.0807   WATCH END in_waiting=0
+    3.0809 TX 06
+    3.0809   WATCH after closing 06: in_waiting=0
+    4.0829   WATCH END in_waiting=0
+    4.0830   WATCH before close: in_waiting=0
+    4.3837   WATCH END in_waiting=0
+    4.3900 CLOSE
