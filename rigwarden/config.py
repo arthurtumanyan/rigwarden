@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from .contest import BUILTIN_DIR
@@ -13,6 +13,7 @@ from .memory.definition import BUILTIN_DIR as RADIO_DIR
 from .n1mm import DEFAULT_PORT as DEFAULT_N1MM_PORT
 from .rigctl import RigEndpoint
 from .rigs import KnownRadio, known_radio
+from .transmit import Limits, TransmitError, parse_limits
 
 _GRID = re.compile(r"^[A-R]{2}[0-9]{2}([a-x]{2})?$")
 
@@ -25,13 +26,15 @@ class ConfigError(ValueError):
 class MemoryLink:
     """A programming cable: the radio definition, the serial port, whether writes are allowed,
     the firmware version of a radio whose model the operator checked by hand, and whether the
-    radio's firmware may be replaced or the radio controlled over the cable."""
+    radio's firmware may be replaced or the radio controlled over the cable,
+    and what it may transmit."""
     radio: str
     port: str
     write: bool
     firmware: str = ""
     flash: bool = False
     remote: bool = False
+    transmit: Limits | None = None
 
 
 @dataclass(frozen=True)
@@ -64,6 +67,7 @@ class StationConfig:
     log_path: Path
     audit_path: Path
     firmware_dir: Path | None = None
+    emergency: dict = field(default_factory=dict)
 
     def rig(self, rig_id: str) -> Rig:
         for rig in self.rigs:
@@ -186,6 +190,7 @@ def load_config(path: Path | str) -> StationConfig:
         log_path=data_dir / "qso-log.sqlite",
         audit_path=data_dir / "audit.jsonl",
         firmware_dir=firmware_dir,
+        emergency=_emergency(raw.get("emergency")),
     )
 
 
@@ -210,4 +215,27 @@ def _memory_link(rig_id: str, raw) -> MemoryLink | None:
     remote = raw.get("remote", False)
     if not isinstance(remote, bool):
         raise ConfigError(f"rig {rig_id}: memory.remote must be true or false")
-    return MemoryLink(radio, port, write, firmware, flash, remote)
+    try:
+        transmit = parse_limits(raw.get("transmit"), f"rig {rig_id}: memory.transmit")
+    except TransmitError as exc:
+        raise ConfigError(str(exc)) from exc
+    if transmit and not remote:
+        raise ConfigError(f"rig {rig_id}: memory.transmit needs memory.remote")
+    return MemoryLink(radio, port, write, firmware, flash, remote, transmit)
+
+
+def _emergency(raw) -> dict:
+    """The operator's own notes for an emergency; every part may be left out."""
+    if raw is None:
+        return {}
+    texts = {"message", "position", "contacts", "notes"}
+    if not isinstance(raw, dict) or set(raw) - texts - {"frequencies"}:
+        raise ConfigError("emergency takes message, position, contacts, notes and frequencies")
+    if not all(isinstance(raw[key], str) for key in texts & set(raw)):
+        raise ConfigError("emergency: message, position, contacts and notes are texts")
+    found = raw.get("frequencies", [])
+    if not isinstance(found, list) or not all(
+            isinstance(f, dict) and set(f) == {"freq_hz", "label"} and isinstance(f["label"], str)
+            and isinstance(f["freq_hz"], int) and f["freq_hz"] > 0 for f in found):
+        raise ConfigError("emergency.frequencies lists objects with freq_hz and label")
+    return dict(raw)

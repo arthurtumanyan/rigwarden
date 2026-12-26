@@ -27,7 +27,7 @@ EXPECTED_TOOLS = {
     "memory_backups", "memory_channels", "memory_settings", "memory_diff", "memory_plan", "memory_write",
     "memory_verify", "memory_export", "firmware_files", "firmware_listen",
         "firmware_plan", "firmware_write",
-    "remote_status", "remote_press", "remote_menu", "remote_tune", "remote_sweep",
+    "emergency_plan", "remote_status", "remote_press", "remote_menu", "remote_tune", "remote_sweep",
 }
 
 NEW_KP = [{"time_tag": "2026-12-22T03:00:00", "Kp": 3.0}]
@@ -58,11 +58,14 @@ def running(station_config):
         listener.stop()
 
 
-def test_tool_set_is_receive_only(running):
+TRANSMITTING_TOOLS = {"transmit_status", "transmit_plan", "transmit_start", "transmit_run", "transmit_stop"}
+
+
+def test_only_the_transmit_tools_can_transmit(running):
     server, _ = running
     names = {t.name for t in asyncio.run(server.list_tools())}
-    assert names == EXPECTED_TOOLS
-    for name in names - {"check_transmission"}:
+    assert names == EXPECTED_TOOLS | TRANSMITTING_TOOLS
+    for name in EXPECTED_TOOLS - {"check_transmission"}:
         assert not any(w in name for w in ("ptt", "tx", "transmit", "key", "send", "cq", "beacon"))
 
 

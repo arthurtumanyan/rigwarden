@@ -9,7 +9,7 @@ The change lies on the branch `timed-morse` of github.com/arthurtumanyan/quanshe
 
 The time limit is kept by the radio, so a transmission ends when the computer or the cable fails. A key, PTT or any command on the cable ends it at once. Frequency, battery and band lock are checked by the firmware as for the PTT key.
 
-**State: not yet installed on a radio, and nothing has been transmitted with it.** `run.sh FIRMWARE_SOURCE` compiles the new file with a simulated radio, decodes what it sends, and checks that the transmitter is off again at the time limit, after a stop and after a refusal. rigwarden has no tool that uses the command yet.
+**State: not yet installed on a radio, and nothing has been transmitted with it.** `run.sh FIRMWARE_SOURCE` compiles the new file with a simulated radio, decodes what it sends, and checks that the transmitter is off again at the time limit, after a stop and after a refusal. The `transmit_` tools of rigwarden use the command (`TRANSMIT.md`).
 
 ## Building
 

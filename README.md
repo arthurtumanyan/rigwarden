@@ -1,10 +1,10 @@
 # rigwarden
 
-Station MCP server and operator skill for amateur radio, phase 1: receive only.
+Station MCP server and operator skill for amateur radio.
 
-No code in this phase can key a transmitter. The rigctld client sends only commands from a fixed read and tune list, the WSJT-X listener never sends a datagram, and the server exposes no transmit tool.
+It receives, plans and logs, and it can program handhelds. It transmits only with a radio for which the operator has written limits into the station config, and only what the operator has confirmed; see `TRANSMIT.md`. Nothing else in it can key a transmitter: the rigctld client sends only commands from a fixed read and tune list, and the WSJT-X listener never sends a datagram.
 
-## What phase 1 does
+## Tools
 
 | Tool | Purpose |
 | --- | --- |
@@ -24,7 +24,9 @@ No code in this phase can key a transmitter. The rigctld client sends only comma
 | memory_plan, memory_write | Plan edits of channels, settings and lists, or put an earlier backup back, and write after the operator confirms |
 | memory_export | A memory image as a CHIRP .img file or CHIRP CSV |
 | firmware_files, firmware_listen, firmware_plan, firmware_write | Replace the firmware of a Quansheng UV-K5 family radio from a file on the host, after the operator confirms |
-| remote_status, remote_press, remote_tune, remote_sweep | Operate a UV-K5 or UV-K6 with the Quansheng Dock firmware, receive only |
+| remote_status, remote_press, remote_menu, remote_tune, remote_sweep | Operate a UV-K5 or UV-K6 with the Quansheng Dock firmware, except PTT |
+| transmit_status, transmit_plan, transmit_start, transmit_run, transmit_stop | Transmit Morse within limits the operator sets, once or by a rule |
+| emergency_plan | Notes the operator entered for an emergency |
 | audit_tail | Hash-chained audit log of every call |
 
 ## Licence profiles
@@ -68,7 +70,7 @@ A UV-K5 or UV-K6 with the Quansheng Dock firmware can be tuned, swept, watched a
 ## Running
 
 1. Start rigctld on loopback, for example `rigctld -m 1037 -r /dev/ttyUSB0 -s 38400 -T 127.0.0.1 -t 4532`.
-2. Copy `examples/station.example.json`, fill it in and pin the profile.
+2. Answer the questions of `python -m rigwarden setup station.json`; every one can be skipped, and running it again changes the file. Or copy `examples/station.example.json`, fill it in and pin the profile.
 3. Run `python -m rigwarden serve station.json` as an MCP stdio server.
 4. Install `skill/` as the operator skill.
 

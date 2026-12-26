@@ -73,7 +73,9 @@ class FakeDock(FakeK5):
         self.frequency, self.pressed, self.held = 14_550_000, [], None
         self.remote, self.sweeping = False, None
         self.lose_sweep = self.half = False
-        self.vox = self.f_pending = self.transmitting = False
+        self.vox = self.f_pending = self.transmitting = self.receiving = False
+        self.morse: list[tuple] = []
+        self.morse_result, self.morse_goes_on, self.morse_lost = 0, False, False
 
     def _draw(self, kind, start, line, text):
         if self.remote:
@@ -81,7 +83,7 @@ class FakeDock(FakeK5):
 
     def _status(self):
         """The firmware gives the battery as the size and lets as many bytes of its memory follow."""
-        self.output += bytes([0xB5, 6, int(self.transmitting), self.vox << 2 | self.f_pending << 4, 0, 195]) + bytes(195)
+        self.output += bytes([0xB5, 6, int(self.transmitting) | self.receiving << 1, self.vox << 2 | self.f_pending << 4, 0, 195]) + bytes(195)
 
     def read(self, count: int) -> bytes:
         if self.remote and not self.output:
@@ -104,7 +106,11 @@ class FakeDock(FakeK5):
             return
         cmd = QuanshengK5.obfuscate(data[4:4 + data[2]])
         kind, body = struct.unpack("<H", cmd[:2])[0], cmd[4:]
-        assert kind in (0x0514, 0x051B, 0x0527, 0x0801, 0x0803, 0x0808, 0x0809), hex(kind)
+        assert kind in (0x0514, 0x051B, 0x0527, 0x0801, 0x0803, 0x0808, 0x0809, 0x0890), hex(kind)
+        if self.transmitting and self.morse_goes_on:   # any command ends it
+            self.transmitting = self.morse_goes_on = False
+            self._reply(b"\x90\x09\x04\x00" + struct.pack("<BBH", 3, 0, 1500))
+            return
         if self.sweeping and kind != 0x0809:
             self.sweeping = None
             return
@@ -128,6 +134,17 @@ class FakeDock(FakeK5):
                 self._draw(0, 0, 2, b"Step")
         elif kind == 0x0803:
             self.output += b"\xef" + bytes([0xFF]) + bytes(1023)
+        elif kind == 0x0890:
+            freq, seconds, wpm, power, _, text = struct.unpack("<IBBBB48s", body)
+            assert self.firmware.endswith("m") and 1 <= seconds <= 60 and 8 <= wpm <= 25 and power <= 2 and not text[47]
+            if freq != self.frequency:
+                self._reply(b"\x90\x09\x04\x00" + struct.pack("<BBH", 1, 0, 0))
+                return
+            self.morse.append((text.rstrip(b"\0").decode(), freq * 10, seconds, wpm, power))
+            if self.morse_goes_on:
+                self.transmitting = True
+            elif not self.morse_lost:
+                self._reply(b"\x90\x09\x04\x00" + struct.pack("<BBH", self.morse_result, 0, 9000))
         elif kind in (0x0808, 0x0809):
             middle, step, steps = struct.unpack("<IIH", body[:10])
             if steps:

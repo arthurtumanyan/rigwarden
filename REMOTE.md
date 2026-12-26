@@ -1,6 +1,6 @@
 # Remote control of a UV-K5 or UV-K6
 
-With the Quansheng Dock firmware (github.com/nicsure/quansheng-dock-fw, version 0.32.21q) a UV-K5 or UV-K6 can be operated over its programming cable. rigwarden uses this for receiving. `FIRMWARE.md` describes how the firmware is installed and removed.
+With the Quansheng Dock firmware (github.com/nicsure/quansheng-dock-fw, version 0.32.21q) a UV-K5 or UV-K6 can be operated over its programming cable. rigwarden uses this for receiving; `TRANSMIT.md` describes what a changed version of it can transmit. `FIRMWARE.md` describes how the firmware is installed and removed.
 
 | Tool | Purpose |
 | --- | --- |
@@ -21,10 +21,10 @@ It is off until `"remote": true` is set in the rig's `memory` block.
 - Signal strengths are not calibrated.
 - The clock of a radio can be a few percent off, so each session first looks for a speed at which the radio answers.
 
-## No transmission
+## No transmission by these tools
 
 PTT and the side keys are not offered, and no register of the radio chip is written. A radio can also be set to transmit without PTT, by VOX or as an answer to a DTMF call. The live state of the radio, which tells VOX and whether it transmits, and the setting for DTMF calls are read before keys are pressed or the frequency is changed, and again after keys. While one of them is on, only EXIT is pressed. F pressed before, by hand or in an earlier call, stops the next keys too, as it would change their meaning. All this is no lock in the radio itself.
 
-The firmware would allow it: in its direct control mode the chip can be set to transmit, but nothing in the radio then ends the transmission when the computer or the cable fails. Such a stop has to be added to the firmware before rigwarden transmits with it. A changed firmware with a timed Morse command that keeps its own time limit is prepared in `firmware/timed-morse/`; it has not been on a radio yet.
+The firmware would allow it: in its direct control mode the chip can be set to transmit, but nothing in the radio then ends the transmission when the computer or the cable fails. Such a stop has to be added to the firmware before rigwarden transmits with it. A changed firmware with a timed Morse command that keeps its own time limit is in `firmware/timed-morse/`, and the `transmit_` tools use only that one.
 
 Tried on 2026-12-26 with a UV-K6 on a dummy load; the logs are in `evidence/2026-12-26-uvk6-remote/`.

@@ -19,6 +19,7 @@ from .memory.protocols import ProtocolError, open_radio, protocol_for
 from .memory.store import chirp_file, strip_chirp_metadata
 from .n1mm import N1mmListener
 from .server import Station, build_server
+from .wizard import Wizard
 from .wsjtx import WsjtxListener
 
 
@@ -27,6 +28,8 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     run = sub.add_parser("serve", help="run the MCP server over stdio")
     run.add_argument("config", type=Path)
+    setup = sub.add_parser("setup", help="answer questions to write or change the station config")
+    setup.add_argument("config", type=Path, nargs="?", default=Path("station.json"))
     digest = sub.add_parser("profile-digest", help="print the SHA-256 of a licence profile")
     digest.add_argument("profile", type=Path)
     new = sub.add_parser("radio-new", help="start a radio definition from a built-in one")
@@ -55,6 +58,8 @@ def main(argv: list[str] | None = None) -> int:
                        help="the packed stock firmware that puts the radio back")
     args = parser.parse_args(argv)
 
+    if args.command == "setup":
+        return Wizard(args.config).run()
     if args.command == "profile-digest":
         print(file_sha256(args.profile))
         return 0

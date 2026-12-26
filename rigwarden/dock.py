@@ -1,9 +1,11 @@
-"""Remote control of a UV-K5 or UV-K6 that runs the Quansheng Dock firmware, receiving only.
+"""Remote control of a UV-K5 or UV-K6 that runs the Quansheng Dock firmware.
 
 The firmware (github.com/nicsure/quansheng-dock-fw) takes key presses, reports what it draws on the
 screen, measures the signal and sweeps a range over the programming cable. It can also write any
-register of the radio chip, with which it could be made to transmit; nothing here sends such a
-command, and PTT and the side keys, which can be set to transmit, are not offered.
+register of the radio chip, with which it could be made to transmit without an end; nothing here
+sends such a command, and PTT and the side keys, which can be set to transmit, are not offered. Only a
+firmware with the timed Morse command (firmware/timed-morse) transmits, as it keeps the time limit
+itself.
 
 The commands were read from the firmware's source; no code of it is included.
 """
@@ -16,6 +18,8 @@ import time
 from .memory.protocols import ProtocolError, QuanshengK5
 
 FIRMWARE = "EGZUMER0_"
+MORSE_FIRMWARE = "EGZUMER0_32_21m"
+MORSE_RESULTS = ("done", "refused", "not allowed", "stopped", "time limit")
 KEYS = {**{str(n): n for n in range(10)}, "MENU": 10, "UP": 11, "DOWN": 12, "EXIT": 13, "STAR": 14, "F": 15}
 STORING = {"MENU", "F"}    # they reach what changes settings; a digit held does the same as F and the digit
 RELEASE = 19
@@ -249,6 +253,44 @@ class Dock:
         for _ in range(2):
             self._send(0x0809, self._sweep(freq_hz, 1000, 0))
             self._skim(0.2)
+
+    def send_morse(self, text: str, freq_hz: int, seconds: int, wpm: int, power: int, stop=lambda: False) -> dict:
+        """Transmit a text once. The radio ends by itself after the seconds given, and at once when any
+        command arrives, which is how ``stop`` works."""
+        version = self.hello(SCREEN_SESSION)
+        try:
+            if version != MORSE_FIRMWARE:
+                raise ProtocolError(f"the radio runs {version}; transmitting needs {MORSE_FIRMWARE} with its own time limit")
+            state = self._stays_silent("nothing was transmitted")
+            if state["receiving"]:
+                raise ProtocolError("nothing was transmitted: the radio hears a signal")
+            if state["scanning"]:
+                raise ProtocolError("nothing was transmitted: the radio is scanning; end it with EXIT")
+        finally:
+            self.hello()
+        self.tune(freq_hz)
+        self._skim(0.5)   # tuning presses EXIT in the firmware, which would end the transmission
+        if stop():
+            raise ProtocolError("nothing was transmitted: stopped")
+        self._buffer = b""
+        self._send(0x0890, struct.pack("<IBBBB48s", freq_hz // 10, seconds, wpm, power, 0, text.encode("ascii")))
+        report, stopped, deadline = None, False, self.clock() + seconds + 3
+        while report is None and self.clock() < deadline:
+            if stop() and not stopped:
+                stopped = True
+                self._send(0x0527)
+            for kind, value in self._items(0.1):
+                if kind == "reply" and value[:2] == b"\x90\x09" and len(value) >= 8:
+                    report = value[4], struct.unpack("<H", value[6:8])[0] / 1000
+                    break
+        if self.look()["transmitting"]:   # asking is a command, so that it has ended the transmission too
+            raise ProtocolError("THE RADIO IS STILL TRANSMITTING: turn it off")
+        if report is None:
+            raise ProtocolError("the radio did not report the end of the transmission; it does not transmit now")
+        result = MORSE_RESULTS[report[0]] if report[0] < len(MORSE_RESULTS) else f"unknown {report[0]}"
+        if result in ("refused", "not allowed"):
+            raise ProtocolError(f"nothing was transmitted: {result} by the radio (battery, band lock or frequency)")
+        return {"result": result, "on_air_s": report[1]}
 
     def sweep(self, start_hz: int, stop_hz: int, step_hz: int) -> list[tuple[int, int]]:
         """Signal strength across a range, as pairs of frequency and rssi; the VFO stays as it is."""
