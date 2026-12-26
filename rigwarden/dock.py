@@ -19,7 +19,7 @@ FIRMWARE = "EGZUMER0_"
 KEYS = {**{str(n): n for n in range(10)}, "MENU": 10, "UP": 11, "DOWN": 12, "EXIT": 13, "STAR": 14, "F": 15}
 STORING = {"MENU", "F"}    # they reach what changes settings; a digit held does the same as F and the digit
 RELEASE = 19
-VOX_AT, DTMF_ANSWER_AT = 0x0E75, 0x0ED3
+DTMF_ANSWER_AT = 0x0ED3
 PRESS_S = 0.15   # a shorter press was not noticed during a scan; from 0.4 s on it counts as held
 RX_RANGE_HZ = (18_000_000, 1_300_000_000)
 MAX_STEPS = 700            # the firmware takes fewer than 768
@@ -55,8 +55,8 @@ class Dock:
         buf = self._buffer
         while buf:
             if buf[:1] == b"\xb5" and len(buf) >= 6 and buf[1] <= 10:
-                end = 6 + buf[5]
-                if buf[5] > 32:
+                end = 6 + buf[5]   # with the status (6) the size is the battery, and as many bytes follow
+                if buf[5] > 32 and buf[1] != 6:
                     buf = buf[1:]
                     continue
                 if len(buf) < end:
@@ -119,19 +119,22 @@ class Dock:
             raise ProtocolError(f"name 1 to 20 keys out of {', '.join(KEYS)}")
         if not 0 <= hold_s <= 3 or hold_s and len(codes) != 1:
             raise ProtocolError("one key at a time can be held, for at most 3 seconds")
-        storing = stores_settings(keys, hold_s)
+        if keys[-1].upper() == "F":
+            raise ProtocolError("F waits for the next key; name both in one call")
         self.hello(SCREEN_SESSION)
         try:
             only_exit = set(codes) == {KEYS["EXIT"]}   # the way out is always open
             if not only_exit:
-                self._stays_silent("nothing was pressed")
+                if self._stays_silent("nothing was pressed")["f_pending"]:
+                    raise ProtocolError("nothing was pressed: F was pressed before, and the next key would act as its "
+                                        "second function; press EXIT first")
             if codes[0] == KEYS["EXIT"] and self._light_time():
                 codes.insert(0, codes[0])   # hello turns the light off, and EXIT then only turns it on
             for code in codes:
                 self._skim(0.1)
                 self._hold(code, hold_s or PRESS_S)
             drawn = self._drawn(1.0)
-            if storing:
+            if not only_exit:
                 self._stays_silent("the keys were pressed")
             return drawn
         finally:
@@ -156,16 +159,34 @@ class Dock:
         value = self._setting(0x0E7D)
         return 1 if value is None else value
 
-    def _stays_silent(self, when: str) -> None:
-        """Refuse a radio that is set to transmit without its PTT."""
-        vox, answer = self._setting(VOX_AT), self._setting(DTMF_ANSWER_AT)
-        if vox is None or answer is None:
-            raise ProtocolError(f"{when}: the settings that let the radio transmit by itself cannot be read; "
-                                "end a scan with EXIT and try again")
-        if vox == 1:
+    def state(self, seconds: float = 3.0) -> dict:
+        """What the radio is doing now, from the status it sends about twice a second in a screen
+        session, once two have come alike."""
+        last = None
+        for kind, value in self._items(seconds):
+            if kind != "drawn" or value[0] != 6:
+                continue
+            if last == value[1:4]:
+                first, second, scan = last
+                return {"transmitting": bool(first & 1), "receiving": bool(first & 2), "fm_radio": bool(first & 32),
+                        "vox": bool(second & 4), "keys_locked": bool(second & 8), "f_pending": bool(second & 16),
+                        "scanning": scan != 0}
+            last = value[1:4]
+        raise ProtocolError("the radio does not report its state")
+
+    def _stays_silent(self, when: str) -> dict:
+        """Refuse a radio that transmits or is set to do so without its PTT; returns its state."""
+        state, answer = self.state(), self._setting(DTMF_ANSWER_AT)
+        if answer is None:
+            raise ProtocolError(f"{when}: the radio's answer to DTMF calls cannot be read; end a scan with EXIT and "
+                                "try again")
+        if state["transmitting"]:
+            raise ProtocolError(f"{when}: THE RADIO IS TRANSMITTING; release its PTT or turn it off")
+        if state["vox"]:
             raise ProtocolError(f"{when}: VOX is on, so that the radio can transmit by itself; turn it off on the radio")
         if answer in (2, 3):
             raise ProtocolError(f"{when}: the radio answers DTMF calls by itself; turn that off on the radio")
+        return state
 
     def _hold(self, code: int, seconds: float) -> None:
         try:
@@ -187,6 +208,14 @@ class Dock:
         for (line, _), words in sorted(lines.items()):
             rows.setdefault(line, []).append(words)
         return ["  ".join(words) for _, words in sorted(rows.items())]
+
+    def look(self) -> dict:
+        """The state of the radio, for a session that only looks."""
+        self.hello(SCREEN_SESSION)
+        try:
+            return self.state()
+        finally:
+            self.hello()
 
     def picture(self) -> list[str]:
         """The screen, 128 by 64 dots, as 32 lines of block characters. It carries no checksum, so
@@ -210,6 +239,11 @@ class Dock:
     def tune(self, freq_hz: int) -> None:
         """Set the frequency of the VFO in use, which has to be in frequency mode."""
         self._check(freq_hz, freq_hz)
+        self.hello(SCREEN_SESSION)
+        try:
+            self._stays_silent("the frequency was not changed")
+        finally:
+            self.hello()
         self._send(0x0808, self._sweep(freq_hz, 1000, 1))
         self._skim(0.3)
         for _ in range(2):

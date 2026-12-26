@@ -562,10 +562,11 @@ def build_server(station: Station) -> MCPServer:
     @server.tool()
     @audited
     def remote_status(rig_id: str) -> dict:
-        """Signal and screen of a UV-K5 or UV-K6 with the Quansheng Dock firmware. The picture is the
+        """State, signal and screen of a UV-K5 or UV-K6 with the Quansheng Dock firmware. The picture is the
         radio's screen in block characters. The signal is not calibrated."""
         with station.dock(rig_id) as dock:
-            return {"rig": rig_id, "firmware": dock.version, "signal": dock.signal(), "picture": dock.picture()}
+            return {"rig": rig_id, "firmware": dock.version, "state": dock.look(), "signal": dock.signal(),
+                    "picture": dock.picture()}
 
     @server.tool()
     @audited

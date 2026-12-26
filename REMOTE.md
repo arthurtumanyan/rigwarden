@@ -4,7 +4,7 @@ With the Quansheng Dock firmware (github.com/nicsure/quansheng-dock-fw, version 
 
 | Tool | Purpose |
 | --- | --- |
-| remote_status | Firmware, signal and the screen as block characters |
+| remote_status | Firmware, state (transmitting, receiving, VOX, scan, key lock), signal and the screen as block characters |
 | remote_press | Press 0 to 9, UP, DOWN, EXIT or STAR, or hold one that is not a digit; shows what the radio then draws |
 | remote_menu | Press any of these and MENU and F, after the operator confirms exactly these keys by a code |
 | remote_tune | Listen on another frequency with the VFO in use |
@@ -23,7 +23,7 @@ It is off until `"remote": true` is set in the rig's `memory` block.
 
 ## No transmission
 
-PTT and the side keys are not offered, and no register of the radio chip is written. A radio can also be set to transmit without PTT, by VOX or as an answer to a DTMF call. Both settings are read before keys are pressed, and again after keys that can change them; while one is on, only EXIT is pressed. This reads what the radio has stored and is no lock in the radio itself.
+PTT and the side keys are not offered, and no register of the radio chip is written. A radio can also be set to transmit without PTT, by VOX or as an answer to a DTMF call. The live state of the radio, which tells VOX and whether it transmits, and the setting for DTMF calls are read before keys are pressed or the frequency is changed, and again after keys. While one of them is on, only EXIT is pressed. F pressed before, by hand or in an earlier call, stops the next keys too, as it would change their meaning. All this is no lock in the radio itself.
 
 The firmware would allow it: in its direct control mode the chip can be set to transmit, but nothing in the radio then ends the transmission when the computer or the cable fails. Such a stop has to be added to the firmware before rigwarden transmits with it.
 

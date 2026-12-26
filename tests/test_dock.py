@@ -24,10 +24,9 @@ def bench(tmp_path, radio, remote=True, write=False):
 
 
 def memory(**changes):
-    """An image with the settings that matter here: VOX, answers to DTMF calls and the light."""
+    """An image with the settings that matter here: answers to DTMF calls and the light."""
     image = blank(K5)
-    for address, value in {0x0E75: changes.get("vox", 0), 0x0ED3: changes.get("answer", 0),
-                           0x0E7D: changes.get("light", 5)}.items():
+    for address, value in {0x0ED3: changes.get("answer", 0), 0x0E7D: changes.get("light", 5)}.items():
         image[address] = value
     return bytes(image)
 
@@ -46,6 +45,8 @@ def test_status_finds_the_speed_and_shows_the_screen(server, radio):
     status = ok(server, "remote_status", {"rig_id": "k6"})
     assert status["firmware"] == "EGZUMER0_32_21q" and radio.baudrate in radio.speeds
     assert status["signal"] == {"rssi": 120, "dbm": -100.0, "noise": 50, "glitch": 3}
+    assert status["state"] == {"transmitting": False, "receiving": False, "fm_radio": False, "vox": False,
+                               "keys_locked": False, "f_pending": False, "scanning": False}
     assert len(status["picture"]) == 32 and status["picture"][0] == "\u2588"
 
 
@@ -90,20 +91,36 @@ def test_keys_that_store_settings_need_the_operator(tmp_path, radio):
 
 
 def test_a_radio_that_transmits_by_itself_is_refused(tmp_path):
-    for changes, named in (({"vox": 1}, "VOX is on"), ({"answer": 2}, "DTMF calls"), ({"answer": 3}, "DTMF calls")):
-        radio = FakeDock(memory(**changes))
-        error, reason, _ = run(bench(tmp_path, radio), "remote_press", {"rig_id": "k6", "keys": ["UP"]})
+    for flag, answer, named in (("vox", 0, "VOX is on"), ("transmitting", 0, "IS TRANSMITTING"),
+                                (None, 2, "DTMF calls"), (None, 3, "DTMF calls")):
+        radio = FakeDock(memory(answer=answer))
+        if flag:
+            setattr(radio, flag, True)
+        server = bench(tmp_path, radio)
+        error, reason, _ = run(server, "remote_press", {"rig_id": "k6", "keys": ["UP"]})
         assert error and named in reason and "nothing was pressed" in reason and radio.pressed == []
-        ok(bench(tmp_path, radio), "remote_press", {"rig_id": "k6", "keys": ["EXIT"]})   # the way out
+        error, reason, _ = run(server, "remote_tune", {"rig_id": "k6", "freq_hz": 433_000_000})
+        assert error and named in reason and "not changed" in reason and radio.frequency == 14_550_000
+        ok(server, "remote_press", {"rig_id": "k6", "keys": ["EXIT"]})   # the way out
 
 
-def test_vox_that_a_key_turned_on_is_reported(tmp_path, monkeypatch):
-    radio = FakeDock(memory())
-    dock = Dock(radio, sleep=lambda s: radio.pressed == [15, 7] and radio.eeprom.__setitem__(0x0E75, 1))
+def test_vox_that_keys_turned_on_is_reported(radio):
     radio.baudrate = 39000
     with pytest.raises(ProtocolError, match="the keys were pressed: VOX is on"):
-        dock.press(["F", "7"])
+        Dock(radio).press(["F", "7"])
     assert radio.held is None
+
+
+def test_a_pending_f_does_not_reach_the_next_call(server, radio):
+    radio.baudrate = 39000
+    with pytest.raises(ProtocolError, match="name both in one call"):
+        Dock(radio).press(["MENU", "F"])
+    radio.f_pending = True   # pressed by hand
+    error, reason, _ = run(server, "remote_press", {"rig_id": "k6", "keys": ["7"]})
+    assert error and "press EXIT first" in reason and not radio.vox
+    ok(server, "remote_press", {"rig_id": "k6", "keys": ["EXIT"]})
+    ok(server, "remote_press", {"rig_id": "k6", "keys": ["7"]})
+    assert not radio.vox and radio.pressed == [13, 13, 7]
 
 
 def test_tune_and_sweep(server, radio):

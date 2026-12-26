@@ -73,12 +73,19 @@ class FakeDock(FakeK5):
         self.frequency, self.pressed, self.held = 14_550_000, [], None
         self.remote, self.sweeping = False, None
         self.lose_sweep = self.half = False
+        self.vox = self.f_pending = self.transmitting = False
 
     def _draw(self, kind, start, line, text):
         if self.remote:
             self.output += bytes([0xB5, kind, start, line, 7, len(text)]) + text
 
+    def _status(self):
+        """The firmware gives the battery as the size and lets as many bytes of its memory follow."""
+        self.output += bytes([0xB5, 6, int(self.transmitting), self.vox << 2 | self.f_pending << 4, 0, 195]) + bytes(195)
+
     def read(self, count: int) -> bytes:
+        if self.remote and not self.output:
+            self._status()
         if self.sweeping and len(self.output) < 400 and not self.lose_sweep:
             middle, step, steps = self.sweeping
             for first in range(0, steps, 100):
@@ -112,6 +119,8 @@ class FakeDock(FakeK5):
                 self.held = None
             else:
                 self.pressed.append(key)
+                self.vox |= self.f_pending and key == 7
+                self.f_pending = key == 15
                 self.held = None if body[0] & 32 else key
                 self._draw(5, 0, 0, b"")
                 self._draw(0, 57, 2, b"25.00kHz")
