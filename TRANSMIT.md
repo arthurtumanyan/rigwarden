@@ -32,14 +32,15 @@ A plan with `repeat_every_s` and `valid_minutes` is a rule. The operator confirm
 ## Before each transmission
 
 1. The rig's pause since its last transmission is over.
-2. The radio reports that it is not transmitting, scanning or hearing a signal, that VOX is off, and that it does not answer DTMF calls.
-3. The frequency is set in the radio, and the firmware compares it with the one in the command. The firmware also checks battery and band lock.
+2. The radio reports that it is not transmitting or scanning, that VOX is off, and that it does not answer DTMF calls.
+3. The frequency is set in the radio, which then listens there for a second. A signal stops the transmission.
+4. The firmware compares the frequency with the one in the command and checks battery and band lock.
 
 Afterwards the radio is asked whether it transmits. Every transmission, refusal and stop is written to the audit log.
 
 ## What it does not do
 
-- It listens for a moment only. A frequency on which nothing is heard can be in use.
+- It listens for a second only. A frequency on which nothing is heard can be in use.
 - It does not know who hears it. A handheld on the ground reaches a few kilometres.
 - It sends no voice and no data. These need audio from the computer, for example by an AIOC cable.
 - It is not a rescue device. In an emergency the local emergency number comes first, then a voice call on a frequency where people listen. A satellite messenger or a personal locator beacon is watched by rescue services, this is not.

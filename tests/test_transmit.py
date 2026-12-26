@@ -107,7 +107,7 @@ def test_off_unless_limits_are_written(tmp_path):
 
 def test_the_radio_has_to_be_ready(tmp_path):
     for number, (firmware, flag, reason) in enumerate((("EGZUMER0_32_21q", None, "own time limit"),
-                                                       ("EGZUMER0_32_21m", "receiving", "hears a signal"),
+                                                       ("EGZUMER0_32_21m", "receiving", "a signal is heard"),
                                                        ("EGZUMER0_32_21m", "vox", "VOX is on"))):
         folder = tmp_path / str(number)
         folder.mkdir()
@@ -118,6 +118,16 @@ def test_the_radio_has_to_be_ready(tmp_path):
         assert error and reason in found and bench.radio.morse == []
     bench.radio.vox, bench.radio.morse_result = False, 2
     assert "not allowed by the radio" in bench.start()[1]
+
+
+def test_it_listens_on_the_frequency_it_will_use(tmp_path):
+    bench = Bench(tmp_path)
+    bench.radio.busy_on = {43_350_000}       # quiet where the radio is tuned, busy where it would transmit
+    error, reason, _, _ = bench.start()
+    assert error and "a signal is heard on the frequency" in reason and bench.radio.morse == []
+    bench.radio.busy_on = {14_550_000}       # the other way round
+    bench.radio.frequency = 14_550_000
+    assert not bench.start()[0] and len(bench.radio.morse) == 1
 
 
 def test_a_transmission_that_is_stopped_or_not_reported(tmp_path):
@@ -175,6 +185,13 @@ def confirmed(transmitter, **changes):
     return full
 
 
+def ended(transmitter):
+    deadline = time.time() + 5
+    while transmitter._runner is not None and time.time() < deadline:
+        time.sleep(0.01)
+    assert transmitter._runner is None
+
+
 def test_a_rule_transmits_when_asked_within_its_interval_and_time(rules):
     transmitter, air, now, events = rules
     rule = confirmed(transmitter, repeat_every_s=60, valid_minutes=5)
@@ -219,9 +236,9 @@ def test_an_automatic_rule_repeats_until_it_is_stopped_or_expires(rules):
     gaps = [b - a for a, b in zip(air.sent, air.sent[1:])]
     assert len(air.sent) == 3 and all(gap >= 60 for gap in gaps)
     assert len(transmitter.stop()["rules_ended"]) == 1
-    transmitter._runner.join(5)
+    ended(transmitter)
     now[0] += 600
-    assert not transmitter._runner.is_alive() and len(air.sent) == 3 and transmitter.status()["plans"] == []
+    assert len(air.sent) == 3 and transmitter.status()["plans"] == []
 
     air.fail = TransmitError("busy")
     rule = confirmed(transmitter, repeat_every_s=60, valid_minutes=1, automatic=True)
@@ -231,8 +248,52 @@ def test_an_automatic_rule_repeats_until_it_is_stopped_or_expires(rules):
     now[0] += 61
     with transmitter._changed:
         transmitter._changed.notify_all()
-    transmitter._runner.join(5)
-    assert not transmitter._runner.is_alive() and transmitter.plans == {} and len(air.sent) == 3
+    ended(transmitter)
+    assert transmitter.plans == {} and len(air.sent) == 3
+
+
+def test_a_stop_is_not_undone_by_another_plan(rules):
+    transmitter, air, now, _ = rules
+    during = []
+
+    def meanwhile(text, freq, seconds, wpm, power, stop):
+        """On the air: everything is stopped, and at once the operator confirms something else."""
+        assert not stop()
+        transmitter._generation += 1         # stop() itself would wait for this transmission
+        transmitter.plans.clear()
+        full, _ = transmitter.request(transmitter.plan("k6", "TEST", 433_500_000, repeat_every_s=60, valid_minutes=5)["id"])
+        transmitter.confirm(full, full.code)
+        during.append(stop())
+        return {"result": "stopped", "on_air_s": 1.0}
+
+    air.send_morse = meanwhile
+    confirmed(transmitter)
+    assert during == [True]
+
+    plan = transmitter.plan("k6", "TEST", 433_500_000)
+    full, _ = transmitter.request(plan["id"])
+    transmitter.stop()                       # while the question is open
+    with pytest.raises(TransmitError, match="stopped or used"):
+        transmitter.confirm(full, full.code)
+    rule = transmitter.plan("k6", "TEST", 433_500_000, repeat_every_s=60, valid_minutes=5)
+    full, _ = transmitter.request(rule["id"])
+    transmitter.confirm(full, full.code)
+    transmitter.stop()
+    now[0] += 100
+    with pytest.raises(TransmitError, match="was stopped"):
+        transmitter._transmit(full)          # a caller that still holds the plan
+
+
+def test_a_new_automatic_rule_after_the_last_has_ended(rules):
+    transmitter, air, now, _ = rules
+    for count in (1, 2, 3):
+        now[0] += 1000
+        confirmed(transmitter, repeat_every_s=60, valid_minutes=5, automatic=True)
+        deadline = time.time() + 5
+        while len(air.sent) < count and time.time() < deadline:
+            time.sleep(0.005)
+        transmitter.stop()
+        assert len(air.sent) == count
 
 
 def test_the_time_is_that_of_the_firmware():

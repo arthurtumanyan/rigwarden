@@ -72,3 +72,5 @@ def short_listening(monkeypatch):
     from rigwarden.memory.firmware import Bootloader
     monkeypatch.setattr(Bootloader, "TUNE_S", 0.02)
     monkeypatch.setattr(Bootloader, "PROBE_S", 0.02)
+    from rigwarden.dock import Dock
+    monkeypatch.setattr(Dock, "LISTEN_S", 0.02)

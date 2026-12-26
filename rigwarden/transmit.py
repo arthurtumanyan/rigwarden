@@ -18,7 +18,6 @@ from dataclasses import dataclass, field
 
 from .licence import Profile
 from .licence import check_transmission as licence_check
-from .memory.protocols import ProtocolError
 
 POWERS = ("low", "mid", "high")
 HARD_MAX_SECONDS = 60       # of the firmware
@@ -101,6 +100,7 @@ class Plan:
     created: float
     confirmed: bool = False
     expires: float = 0.0
+    generation: int = -1     # of the transmitter when the plan was confirmed
     sent: int = 0
     last: dict = field(default_factory=dict)
 
@@ -128,8 +128,9 @@ class Transmitter:
         self.max_power_w, self.callsign, self.record, self.clock = station_max_power_w, callsign, record, clock
         self.plans: dict[str, Plan] = {}
         self._last: dict[str, float] = {}    # by rig: when its last transmission ended
-        self._stop = threading.Event()
-        self._changed = threading.Condition()
+        self._generation = 0                 # every stop begins a new one; plans of an older one stay stopped
+        self._state = threading.RLock()      # over plans and generation
+        self._changed = threading.Condition(self._state)
         self._air = threading.Lock()         # one transmission at a time
         self._runner: threading.Thread | None = None
 
@@ -205,11 +206,16 @@ class Transmitter:
         return plan, "\n".join(lines)
 
     def confirm(self, plan: Plan, typed: str) -> None:
-        if not secrets.compare_digest(typed.strip().upper().encode(), plan.code.encode()):
-            self.plans.pop(plan.id, None)
-            raise TransmitError("the operator did not confirm; nothing was transmitted, and the plan is discarded")
-        plan.confirmed, plan.expires = True, self.clock() + plan.valid_s
-        self._stop.clear()
+        with self._state:
+            if self.plans.get(plan.id) is not plan or plan.confirmed:
+                raise TransmitError("the plan was stopped or used meanwhile; nothing was transmitted")
+            if not secrets.compare_digest(typed.strip().upper().encode(), plan.code.encode()):
+                del self.plans[plan.id]
+                raise TransmitError("the operator did not confirm; nothing was transmitted, and the plan is discarded")
+            plan.confirmed, plan.expires, plan.generation = True, self.clock() + plan.valid_s, self._generation
+
+    def _stopped(self, plan: Plan) -> bool:
+        return plan.generation != self._generation
 
     def start(self, plan: Plan) -> dict:
         """Carry out a confirmed plan: transmit once, or put the rule into force."""
@@ -218,7 +224,7 @@ class Transmitter:
             return self._transmit(plan)
         if plan.automatic:
             with self._changed:
-                if self._runner is None or not self._runner.is_alive():
+                if self._runner is None:
                     self._runner = threading.Thread(target=self._run, name="transmit-rules", daemon=True)
                     self._runner.start()
                 self._changed.notify_all()
@@ -239,10 +245,10 @@ class Transmitter:
 
     def stop(self) -> dict:
         """End a transmission in progress and withdraw every plan and rule."""
-        self._stop.set()
-        ended = [p.id for p in self.plans.values() if p.confirmed]
-        self.plans.clear()
         with self._changed:
+            self._generation += 1
+            ended = [p.id for p in self.plans.values() if p.confirmed]
+            self.plans.clear()
             self._changed.notify_all()
         quiet = self._air.acquire(timeout=10)   # until the session with the radio is over
         if quiet:
@@ -262,14 +268,16 @@ class Transmitter:
             wait = self._last.get(plan.rig, 0) + limits.min_pause_s - self.clock()
             if wait > 0:
                 raise TransmitError(f"{plan.rig} pauses for another {math.ceil(wait)} s")
-            if self._stop.is_set():
-                raise TransmitError("transmitting was stopped")
+            if self._stopped(plan):
+                raise TransmitError("transmitting was stopped; nothing was transmitted")
+            if plan.is_rule and self.clock() >= plan.expires:
+                raise TransmitError(f"rule {plan.id} has expired")
             plan.last = {"at": self.clock()}
             details = {"rig": plan.rig, "plan": plan.id, "text": plan.text, "freq_hz": plan.freq_hz, "power": plan.power}
             try:
                 with self.open_dock(plan.rig) as dock:
                     result = dock.send_morse(plan.text, plan.freq_hz, plan.seconds, plan.wpm,
-                                             POWERS.index(plan.power), self._stop.is_set)
+                                             POWERS.index(plan.power), lambda: self._stopped(plan))
             except Exception as exc:
                 plan.last["error"] = str(exc)
                 self.record("transmission", {**details, "error": str(exc)})
@@ -286,18 +294,20 @@ class Transmitter:
     def _run(self) -> None:
         """Transmit the automatic rules when they are due, until none is left."""
         while True:
-            now = self.clock()
-            for plan in list(self.plans.values()):
-                if plan.confirmed and plan.is_rule and now >= plan.expires:
-                    self.plans.pop(plan.id, None)
-            rules = [p for p in list(self.plans.values()) if p.confirmed and p.automatic]
-            if not rules or self._stop.is_set():
-                return
+            with self._changed:
+                now = self.clock()
+                for plan in list(self.plans.values()):
+                    if plan.confirmed and plan.is_rule and now >= plan.expires:
+                        del self.plans[plan.id]
+                rules = [p for p in self.plans.values() if p.confirmed and p.automatic]
+                if not rules:
+                    self._runner = None   # with the lock held, so that a new rule starts a new thread
+                    return
             for plan in rules:
-                if self.clock() >= plan.last.get("at", 0) + plan.repeat_every_s:
+                if not self._stopped(plan) and self.clock() >= plan.last.get("at", 0) + plan.repeat_every_s:
                     try:
                         self._transmit(plan)
-                    except (TransmitError, ProtocolError, ValueError, OSError) as exc:
+                    except Exception as exc:   # a rule goes on after a failure; the audit log has it
                         plan.last.setdefault("error", str(exc))
             with self._changed:
                 self._changed.wait(timeout=1.0)

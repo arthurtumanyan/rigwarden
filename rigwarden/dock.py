@@ -45,6 +45,8 @@ def stores_settings(keys: list[str], hold_s: float) -> bool:
 class Dock:
     """A session on an open port. Several commands may follow each other."""
 
+    LISTEN_S = 1.0
+
     def __init__(self, port, clock=time.monotonic, sleep=time.sleep):
         self.port, self.clock, self.sleep = port, clock, sleep
         self._buffer = b""
@@ -261,15 +263,13 @@ class Dock:
         try:
             if version != MORSE_FIRMWARE:
                 raise ProtocolError(f"the radio runs {version}; transmitting needs {MORSE_FIRMWARE} with its own time limit")
-            state = self._stays_silent("nothing was transmitted")
-            if state["receiving"]:
-                raise ProtocolError("nothing was transmitted: the radio hears a signal")
-            if state["scanning"]:
+            if self._stays_silent("nothing was transmitted")["scanning"]:
                 raise ProtocolError("nothing was transmitted: the radio is scanning; end it with EXIT")
         finally:
             self.hello()
         self.tune(freq_hz)
         self._skim(0.5)   # tuning presses EXIT in the firmware, which would end the transmission
+        self._listen_before()
         if stop():
             raise ProtocolError("nothing was transmitted: stopped")
         self._buffer = b""
@@ -291,6 +291,22 @@ class Dock:
         if result in ("refused", "not allowed"):
             raise ProtocolError(f"nothing was transmitted: {result} by the radio (battery, band lock or frequency)")
         return {"result": result, "on_air_s": report[1]}
+
+    def _listen_before(self) -> None:
+        """Listen for a second on the frequency that was just set; any signal there stops the transmission."""
+        self.hello(SCREEN_SESSION)
+        try:
+            deadline = self.clock() + self.LISTEN_S
+            while True:
+                state = self._stays_silent("nothing was transmitted")
+                if state["receiving"]:
+                    raise ProtocolError("nothing was transmitted: a signal is heard on the frequency")
+                if state["scanning"]:
+                    raise ProtocolError("nothing was transmitted: the radio is scanning; end it with EXIT")
+                if self.clock() >= deadline:
+                    return
+        finally:
+            self.hello()
 
     def sweep(self, start_hz: int, stop_hz: int, step_hz: int) -> list[tuple[int, int]]:
         """Signal strength across a range, as pairs of frequency and rssi; the VFO stays as it is."""

@@ -74,6 +74,7 @@ class FakeDock(FakeK5):
         self.remote, self.sweeping = False, None
         self.lose_sweep = self.half = False
         self.vox = self.f_pending = self.transmitting = self.receiving = False
+        self.busy_on: set[int] = set()      # frequencies in 10 Hz on which a signal is heard
         self.morse: list[tuple] = []
         self.morse_result, self.morse_goes_on, self.morse_lost = 0, False, False
 
@@ -83,7 +84,7 @@ class FakeDock(FakeK5):
 
     def _status(self):
         """The firmware gives the battery as the size and lets as many bytes of its memory follow."""
-        self.output += bytes([0xB5, 6, int(self.transmitting) | self.receiving << 1, self.vox << 2 | self.f_pending << 4, 0, 195]) + bytes(195)
+        self.output += bytes([0xB5, 6, int(self.transmitting) | (self.receiving or self.frequency in self.busy_on) << 1, self.vox << 2 | self.f_pending << 4, 0, 195]) + bytes(195)
 
     def read(self, count: int) -> bytes:
         if self.remote and not self.output:
