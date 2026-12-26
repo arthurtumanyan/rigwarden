@@ -27,7 +27,7 @@ EXPECTED_TOOLS = {
     "memory_backups", "memory_channels", "memory_settings", "memory_diff", "memory_plan", "memory_write",
     "memory_verify", "memory_export", "firmware_files", "firmware_listen",
         "firmware_plan", "firmware_write",
-    "remote_status", "remote_press", "remote_tune", "remote_sweep",
+    "remote_status", "remote_press", "remote_menu", "remote_tune", "remote_sweep",
 }
 
 NEW_KP = [{"time_tag": "2026-12-22T03:00:00", "Kp": 3.0}]

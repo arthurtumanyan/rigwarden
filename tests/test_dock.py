@@ -1,3 +1,6 @@
+import re
+
+import mcp.types as types
 import pytest
 
 from rigwarden.config import ConfigError, load_config
@@ -10,19 +13,28 @@ from tests.test_memory_definitions import K5, blank
 from tests.test_memory_server import ok, run, write_config
 
 
-def rig(remote=True):
-    return [{"id": "k6", "memory": {"radio": "quansheng-uv-k5", "port": "/dev/k6", "remote": remote}}]
+def rig(remote=True, write=False):
+    return [{"id": "k6", "memory": {"radio": "quansheng-uv-k5", "port": "/dev/k6", "remote": remote, "write": write}}]
 
 
-def bench(tmp_path, radio, remote=True):
-    station = Station(load_config(write_config(tmp_path, rigs=rig(remote))), WsjtxListener("127.0.0.1", 0),
+def bench(tmp_path, radio, remote=True, write=False):
+    station = Station(load_config(write_config(tmp_path, rigs=rig(remote, write))), WsjtxListener("127.0.0.1", 0),
                       open_port=lambda *a: radio)
     return build_server(station)
 
 
+def memory(**changes):
+    """An image with the settings that matter here: VOX, answers to DTMF calls and the light."""
+    image = blank(K5)
+    for address, value in {0x0E75: changes.get("vox", 0), 0x0ED3: changes.get("answer", 0),
+                           0x0E7D: changes.get("light", 5)}.items():
+        image[address] = value
+    return bytes(image)
+
+
 @pytest.fixture
 def radio():
-    return FakeDock(bytes(blank(K5)))
+    return FakeDock(memory())
 
 
 @pytest.fixture
@@ -38,17 +50,15 @@ def test_status_finds_the_speed_and_shows_the_screen(server, radio):
 
 
 def test_keys_are_pressed_released_and_their_effect_shown(server, radio):
-    result = ok(server, "remote_press", {"rig_id": "k6", "keys": ["F", "menu"]})
-    assert radio.pressed == [15, 10] and result["drawn"] == ["Sql", "Step  25.00kHz"]
+    result = ok(server, "remote_press", {"rig_id": "k6", "keys": ["up", "5"]})
+    assert radio.pressed == [11, 5] and result["drawn"] == ["Sql", "Step  25.00kHz"]
     ok(server, "remote_press", {"rig_id": "k6", "keys": ["STAR"], "hold_s": 0.1})
     assert radio.pressed[-1] == 14 and radio.held is None and radio.remote is False
 
 
 def test_the_first_exit_only_turns_the_light_on(tmp_path):
     for light, pressed in ((5, [13, 13]), (0, [13])):
-        memory = blank(K5)
-        memory[0x0E7D] = light
-        radio = FakeDock(bytes(memory))
+        radio = FakeDock(memory(light=light))
         ok(bench(tmp_path, radio), "remote_press", {"rig_id": "k6", "keys": ["EXIT"]})
         assert radio.pressed == pressed
 
@@ -58,6 +68,42 @@ def test_keys_that_can_transmit_are_not_offered(server, radio):
         assert run(server, "remote_press", {"rig_id": "k6", "keys": keys})[0]
     assert run(server, "remote_press", {"rig_id": "k6", "keys": ["STAR"], "hold_s": 9})[0]
     assert radio.pressed == []
+
+
+def test_keys_that_store_settings_need_the_operator(tmp_path, radio):
+    server = bench(tmp_path, radio, write=True)
+    for keys, hold in ((["MENU"], 0), (["F", "7"], 0), (["7"], 1), (["UP", "menu"], 0)):
+        error, reason, _ = run(server, "remote_press", {"rig_id": "k6", "keys": keys, "hold_s": hold})
+        assert error and "remote_menu" in reason
+    args = {"rig_id": "k6", "keys": ["MENU", "UP"]}
+    for answer in (types.ElicitResult(action="decline"), types.ElicitResult(action="accept", content={"code": "x"})):
+        assert "did not confirm" in run(server, "remote_menu", args, lambda m, a=answer: a)[1]
+    assert radio.pressed == []
+
+    def confirm(message):
+        return types.ElicitResult(action="accept", content={"code": re.search(r"Type (\w+)", message).group(1)})
+
+    error, result, asked = run(server, "remote_menu", args, confirm)
+    assert not error and radio.pressed == [10, 11] and "MENU UP" in asked[0]
+    error, reason, asked = run(bench(tmp_path, radio), "remote_menu", args, confirm)
+    assert error and "memory.write" in reason and not asked and radio.pressed == [10, 11]
+
+
+def test_a_radio_that_transmits_by_itself_is_refused(tmp_path):
+    for changes, named in (({"vox": 1}, "VOX is on"), ({"answer": 2}, "DTMF calls"), ({"answer": 3}, "DTMF calls")):
+        radio = FakeDock(memory(**changes))
+        error, reason, _ = run(bench(tmp_path, radio), "remote_press", {"rig_id": "k6", "keys": ["UP"]})
+        assert error and named in reason and "nothing was pressed" in reason and radio.pressed == []
+        ok(bench(tmp_path, radio), "remote_press", {"rig_id": "k6", "keys": ["EXIT"]})   # the way out
+
+
+def test_vox_that_a_key_turned_on_is_reported(tmp_path, monkeypatch):
+    radio = FakeDock(memory())
+    dock = Dock(radio, sleep=lambda s: radio.pressed == [15, 7] and radio.eeprom.__setitem__(0x0E75, 1))
+    radio.baudrate = 39000
+    with pytest.raises(ProtocolError, match="the keys were pressed: VOX is on"):
+        dock.press(["F", "7"])
+    assert radio.held is None
 
 
 def test_tune_and_sweep(server, radio):

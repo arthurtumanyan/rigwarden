@@ -17,7 +17,9 @@ from .memory.protocols import ProtocolError, QuanshengK5
 
 FIRMWARE = "EGZUMER0_"
 KEYS = {**{str(n): n for n in range(10)}, "MENU": 10, "UP": 11, "DOWN": 12, "EXIT": 13, "STAR": 14, "F": 15}
+STORING = {"MENU", "F"}    # they reach what changes settings; a digit held does the same as F and the digit
 RELEASE = 19
+VOX_AT, DTMF_ANSWER_AT = 0x0E75, 0x0ED3
 PRESS_S = 0.15   # a shorter press was not noticed during a scan; from 0.4 s on it counts as held
 RX_RANGE_HZ = (18_000_000, 1_300_000_000)
 MAX_STEPS = 700            # the firmware takes fewer than 768
@@ -28,6 +30,12 @@ PLAIN_SESSION = 0x6457396A
 def dbm(rssi: int) -> float:
     """The chip counts the signal in half decibels from -160 dBm; it is not calibrated."""
     return rssi / 2 - 160
+
+
+def stores_settings(keys: list[str], hold_s: float) -> bool:
+    """Whether these presses can change a setting, and not only what is shown or received."""
+    names = {key.upper() for key in keys}
+    return bool(names & STORING) or hold_s > 0 and not names <= {"STAR", "UP", "DOWN", "EXIT"}
 
 
 class Dock:
@@ -111,23 +119,53 @@ class Dock:
             raise ProtocolError(f"name 1 to 20 keys out of {', '.join(KEYS)}")
         if not 0 <= hold_s <= 3 or hold_s and len(codes) != 1:
             raise ProtocolError("one key at a time can be held, for at most 3 seconds")
+        storing = stores_settings(keys, hold_s)
         self.hello(SCREEN_SESSION)
-        if codes[0] == KEYS["EXIT"] and self._light_time():
-            codes.insert(0, codes[0])   # hello turns the light off, and EXIT then only turns it on
         try:
+            only_exit = set(codes) == {KEYS["EXIT"]}   # the way out is always open
+            if not only_exit:
+                self._stays_silent("nothing was pressed")
+            if codes[0] == KEYS["EXIT"] and self._light_time():
+                codes.insert(0, codes[0])   # hello turns the light off, and EXIT then only turns it on
             for code in codes:
                 self._skim(0.1)
                 self._hold(code, hold_s or PRESS_S)
-            return self._drawn(1.0)
+            drawn = self._drawn(1.0)
+            if storing:
+                self._stays_silent("the keys were pressed")
+            return drawn
         finally:
             self.hello()
 
+    def _setting(self, address: int) -> int | None:
+        """One byte of the settings memory, once it has arrived twice alike; None when it cannot be read."""
+        heard = set()
+        for _ in range(4):
+            try:
+                reply = self._ask(0x051B, struct.pack("<HBBI", address & ~7, 8, 0, SCREEN_SESSION), 0x051C, tries=2)
+            except ProtocolError:
+                return None
+            if len(reply) >= 12 and struct.unpack("<H", reply[:2])[0] == address & ~7:
+                if (value := reply[4 + address % 8]) in heard:
+                    return value
+                heard.add(value)
+        return None
+
     def _light_time(self) -> int:
-        """The backlight setting in the radio's memory; 0 means that the light is never used."""
-        try:
-            return self._ask(0x051B, struct.pack("<HBBI", 0x0E78, 8, 0, SCREEN_SESSION), 0x051C)[4:12][5]
-        except (ProtocolError, IndexError):
-            return 1
+        """The backlight setting; 0 means that the light is never used."""
+        value = self._setting(0x0E7D)
+        return 1 if value is None else value
+
+    def _stays_silent(self, when: str) -> None:
+        """Refuse a radio that is set to transmit without its PTT."""
+        vox, answer = self._setting(VOX_AT), self._setting(DTMF_ANSWER_AT)
+        if vox is None or answer is None:
+            raise ProtocolError(f"{when}: the settings that let the radio transmit by itself cannot be read; "
+                                "end a scan with EXIT and try again")
+        if vox == 1:
+            raise ProtocolError(f"{when}: VOX is on, so that the radio can transmit by itself; turn it off on the radio")
+        if answer in (2, 3):
+            raise ProtocolError(f"{when}: the radio answers DTMF calls by itself; turn that off on the radio")
 
     def _hold(self, code: int, seconds: float) -> None:
         try:

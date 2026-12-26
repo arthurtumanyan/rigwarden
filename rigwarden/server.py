@@ -8,6 +8,7 @@ Every call is written to the audit log, including refused ones.
 from __future__ import annotations
 
 import functools
+import secrets
 import time
 from contextlib import contextmanager
 from typing import Annotated
@@ -23,7 +24,7 @@ from .audit import AuditLog
 from .config import ConfigError, StationConfig
 from .contest import Logbook
 from .cty import CountryFile
-from .dock import Dock, dbm
+from .dock import Dock, dbm, stores_settings
 from .intake import LogIntake
 from .licence import check_transmission as licence_check
 from .memory.definition import load_definitions
@@ -76,6 +77,7 @@ class Station:
         self.flasher = Flasher(self.programmer, config.firmware_dir)
         self.clients = {rig.id: RigctlClient(rig.endpoint) for rig in config.rigs if rig.endpoint}
         self._caps: dict[str, dict] = {}
+        self.menu_codes: dict[tuple, str] = {}
         self._space_weather_fetch = space_weather_fetch
 
     @contextmanager
@@ -156,6 +158,10 @@ class WriteConfirmation(BaseModel):
 
 class FirmwareConfirmation(BaseModel):
     code: str = Field(description="The code shown in the message, to replace the firmware of the radio")
+
+
+class MenuConfirmation(BaseModel):
+    code: str = Field(description="The code shown in the message, to press these keys on the radio")
 
 
 REFUSALS = (RigError, ConfigError, LogError, ProtocolError, ValueError)
@@ -564,12 +570,51 @@ def build_server(station: Station) -> MCPServer:
     @server.tool()
     @audited
     def remote_press(rig_id: str, keys: list[str], hold_s: float = 0) -> dict:
-        """Press keys of the radio one after the other: 0 to 9, MENU, UP, DOWN, EXIT, STAR, F. hold_s
-        holds a single key, up to 3 seconds; STAR held for 1 starts a scan and EXIT ends it. PTT and the side
-        keys are not offered. The menu changes the radio's settings, so read the screen first."""
+        """Press keys of the radio that change only what it shows and receives: 0 to 9, UP, DOWN, EXIT
+        and STAR, one after the other. hold_s holds a single key other than a digit, up to 3
+        seconds; STAR held for 1 starts a scan and EXIT ends it. MENU and F are for remote_menu. PTT
+        and the side keys are not offered."""
+        if stores_settings(keys, hold_s):
+            raise ProgrammingError("MENU, F and held digits can change settings; use remote_menu, which the "
+                                   "operator confirms")
+        return press(rig_id, keys, hold_s)
+
+    def press(rig_id: str, keys: list[str], hold_s: float) -> dict:
         with station.dock(rig_id) as dock:
             drawn = dock.press(keys, hold_s)
             return {"rig": rig_id, "drawn": drawn, "picture": dock.picture()}
+
+    def menu_request(rig_id: str, keys: list[str], hold_s: float) -> str:
+        link = station.programmer._link(rig_id)
+        if not (link.remote and link.write):
+            raise ProgrammingError(f"the menu of {rig_id} is off; set memory.remote and memory.write to true for it "
+                                   "in the station config on the host")
+        # The question is put together again when the answer comes, so the code stays until then.
+        code = station.menu_codes.setdefault((rig_id, tuple(keys), hold_s), secrets.token_hex(2).upper())
+        return (f"Press on {rig_id}: {' '.join(keys)}" + (f", held for {hold_s:g} s" if hold_s else "")
+                + ".\nThese keys can change settings of the radio, among them some that let it transmit by itself "
+                f"(VOX, answers to DTMF calls).\nType {code} to press them, or decline.")
+
+    def ask_menu_operator(rig_id: str, keys: list[str], hold_s: float = 0) -> Elicit[MenuConfirmation]:
+        try:
+            return Elicit(menu_request(rig_id, keys, hold_s), MenuConfirmation)
+        except ProgrammingError as exc:
+            station.audit.record("remote_menu", {"args": {"rig_id": rig_id, "keys": keys}, "error": str(exc)})
+            raise ToolError(str(exc)) from exc
+
+    async def remote_menu(rig_id: str, keys: list[str], confirmation, hold_s: float = 0) -> dict:
+        """Press keys that can change settings of the radio, MENU and F among them, after the operator
+        has confirmed exactly these keys by typing the code the client shows. Allowed only when
+        memory.write is true for the rig as well. Read the screen first with remote_status."""
+        code = station.menu_codes.pop((rig_id, tuple(keys), hold_s), None)
+        if (code is None or confirmation.action != "accept"
+                or not secrets.compare_digest(confirmation.data.code.strip().upper().encode(), code.encode())):
+            raise ProgrammingError("the operator did not confirm the keys; nothing was pressed")
+        return await anyio.to_thread.run_sync(press, rig_id, keys, hold_s)
+
+    remote_menu.__annotations__["confirmation"] = Annotated[
+        ElicitationResult[MenuConfirmation], Resolve(ask_menu_operator)]
+    server.tool()(audited_async(remote_menu))
 
     @server.tool()
     @audited
