@@ -25,6 +25,8 @@ Turned on with PTT held, the radio stays in its bootloader: the screen is dark, 
 2. The firmware follows in blocks of 256 bytes. Block 0 makes the bootloader erase all 60 KB that hold the firmware.
 3. Each block is acknowledged and has to be the next one. A repeated or skipped block ends the transfer until block 0 is sent again.
 
+Before the version is named, a block other than 0 is refused and changes nothing. rigwarden uses this to find a speed at which the radio hears the computer, as the clock of some radios is several percent off, and after naming the version to make sure that it arrived. Only then is block 0 sent.
+
 The bootloader lies in the 4 KB before the firmware and never erases itself. After a transfer that broke off, the radio has no firmware but still starts in update mode and takes another one. The bootloader does not check that a block lies inside the flash; rigwarden refuses a file that is too long.
 
 The firmware in the radio cannot be read out over the cable. The way back is therefore a published file of the maker's firmware, best in the version the radio reported before.
@@ -66,6 +68,8 @@ Alternative firmware can allow transmission where the maker's does not. The lice
 On 2026-12-26 a UV-K6 with bootloader 2.00.06 was changed from 2.01.36 to F4HWN 4.3 basic and back through the MCP tools. All blocks were acknowledged at the first attempt (240 in 26 s, 231 in 25 s), and the radio started by itself each time and reported the expected version. At the end its memory equalled the first backup except for two bytes at 0x1FF0, which F4HWN had written and the maker's firmware left alone. The logs are in `evidence/2026-12-26-uvk6-firmware/`.
 
 - With F4HWN the backlight stayed on and the screen looked wrong to the operator, so the maker's firmware was put back. The cause was not found. F4HWN keeps display options at 0x1FF0 to 0x1FF7; on a radio that never had it they are empty, and its source then sets the highest contrast. Its contrast menu (SetCtr) is the first thing to check. rigwarden does not write to that area.
+- egzumer 0.22 and Quansheng Dock 0.32.21q were then installed on the same radio. With Quansheng Dock the screen was read over the cable and was in order; with egzumer nobody has reported on it.
+- The clock of the radio had become several percent fast by then. At 38400 baud its announcements arrived garbled, and it did not hear the computer; three attempts stopped before anything was erased. rigwarden now looks for the speed first.
 - Not tried: an interrupted transfer on a real radio, bootloaders 3.00.02 and 4.00.01, other alternative firmware, reception and transmission with alternative firmware.
 - A UV-K5 with firmware 2.01.17 announced itself without a bootloader version and was refused, as intended.
 

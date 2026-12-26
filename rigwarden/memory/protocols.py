@@ -206,6 +206,40 @@ class QuanshengK5(CloneProtocol):
             raise ProtocolError(f"bad reply footer {footer.hex()}")
         return self.obfuscate(body)
 
+    def find_speed(self, port) -> None:
+        """Set the speed that fits the radio's clock, which can be a few percent off: the middle of
+        those at which three hellos in a row are answered alike. On a UV-K6 38400 failed and 38800
+        and 39200 did not. Without any answer the usual speed stays."""
+        if not hasattr(port, "baudrate"):
+            return
+        good, usual = [], port.baudrate
+        port.timeout = 0.2
+        for speed in range(37200, 41201, 400):
+            port.baudrate = speed
+            while port.read(256):
+                pass
+            answers = []
+            for attempt in range(4):
+                try:
+                    answers.append(self.hello(port))
+                except ProtocolError:
+                    if attempt:   # the first can fall victim to the speed before
+                        break
+            alike = len(answers) >= 3 and len(set(answers)) == 1
+            if alike:
+                good.append(speed)
+            elif good:
+                break
+        port.baudrate = good[(len(good) - 1) // 2] if good else usual
+        for _ in range(6 if good else 0):
+            while port.read(256):
+                pass
+            try:
+                self.hello(port)
+                return
+            except ProtocolError:
+                pass   # a message garbled by the last speed tried takes the next one with it
+
     def hello(self, port) -> str:
         reply = self._command(port, b"\x14\x05\x04\x00" + self._SESSION)
         if reply[:2] == b"\x18\x05":
@@ -252,6 +286,7 @@ class QuanshengK5(CloneProtocol):
             raise ProtocolError(f"the radio did not accept the block at {addr:#06x}")
 
     def download(self, port) -> Download:
+        self.find_speed(port)
         port.timeout = self.timeout
         firmware = self.hello(port)
         image = b"".join(self.read_block(port, addr, self.block)
@@ -259,6 +294,7 @@ class QuanshengK5(CloneProtocol):
         return Download(image, {"firmware": firmware, "firmware_supported": self.supported(firmware)})
 
     def upload(self, port, base: bytes, image: bytes, info: dict) -> dict:
+        self.find_speed(port)
         port.timeout = self.timeout
         firmware = self.hello(port)
         if not self.supported(firmware):

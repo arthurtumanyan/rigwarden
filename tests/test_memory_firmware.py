@@ -19,6 +19,13 @@ class Clock:
         return self.now
 
 
+@pytest.fixture
+def on_the_clock(monkeypatch):
+    """The real times, which pass quickly on the clock of the test."""
+    monkeypatch.setattr(Bootloader, "PROBE_S", 0.7)
+    monkeypatch.setattr(Bootloader, "TUNE_S", 1.0)
+
+
 def program(size=0x9123, stack=0x20003FF0, reset=0x10B):
     return struct.pack("<II", stack, reset) + bytes(i * 7 % 251 for i in range(size - 8))
 
@@ -48,7 +55,7 @@ def test_a_packed_file_is_unpacked_and_checked():
             parse_firmware(bad)
 
 
-def test_a_firmware_is_written_in_order():
+def test_a_firmware_is_written_in_order(on_the_clock):
     radio, wanted, seen = FakeK5Bootloader(), firmware(), []
     loader = Bootloader(radio, Clock())
     assert loader.wait(5) == "2.00.06"
@@ -57,32 +64,57 @@ def test_a_firmware_is_written_in_order():
     assert seen[0] == (1, 146) and seen[-1] == (146, 146)
 
 
-def test_the_largest_firmware_fits():
+def test_a_garbled_announcement_is_not_taken_for_the_version():
+    radio = FakeK5Bootloader(garbled=["2n00.06", "2.00.0v"])   # the first was received from a UV-K6
+    assert Bootloader(radio, Clock()).wait(5) == "2.00.06"
+
+
+def test_the_speed_follows_the_clock_of_the_radio(on_the_clock):
+    radio = FakeK5Bootloader(speeds=range(38800, 41300), hears=range(38800, 39700))   # as a UV-K6
+    loader = Bootloader(radio, Clock())
+    assert loader.connect(60) == "2.00.06" and radio.baudrate == 40000
+    loader.flash(firmware())
+    assert radio.state == "done" and radio.baudrate == 39200
+    deaf = FakeK5Bootloader(hears=())
+    with pytest.raises(ProtocolError, match="does not hear the computer; nothing was written"):
+        Bootloader(deaf, Clock()).flash(firmware())
+    assert not deaf.open and not deaf.erased
+    with pytest.raises(ProtocolError, match="damaged at every speed|was heard"):
+        Bootloader(FakeK5Bootloader(speeds=()), Clock()).connect(30)
+
+
+def test_the_largest_firmware_fits(on_the_clock):
     radio, wanted = FakeK5Bootloader(), firmware(size=FLASH_SIZE)
     assert Bootloader(radio, Clock()).flash(wanted) == 240
     assert bytes(radio.flash) == wanted.data
 
 
-def test_a_lost_block_is_sent_again():
+def test_a_lost_opening_is_repeated_before_anything_is_erased(on_the_clock):
+    radio, wanted = FakeK5Bootloader(lose_openings=2), firmware()
+    Bootloader(radio, Clock()).flash(wanted)
+    assert written(radio, wanted.data) and radio.erased == 1
+
+
+def test_a_lost_block_is_sent_again(on_the_clock):
     radio, wanted = FakeK5Bootloader(lose_blocks={0, 7}), firmware()
     Bootloader(radio, Clock()).flash(wanted)
     assert written(radio, wanted.data) and radio.erased == 1
 
 
-def test_a_lost_acknowledgement_starts_the_transfer_again():
+def test_a_lost_acknowledgement_starts_the_transfer_again(on_the_clock):
     radio, wanted = FakeK5Bootloader(lose_answers={20}), firmware()
     Bootloader(radio, Clock()).flash(wanted)
     assert written(radio, wanted.data) and radio.state == "done" and radio.erased == 2
 
 
-def test_a_dead_radio_and_a_transfer_that_keeps_breaking_are_reported():
+def test_a_dead_radio_and_a_transfer_that_keeps_breaking_are_reported(on_the_clock):
     with pytest.raises(ProtocolError, match="block 5 of 146 was not acknowledged"):
         Bootloader(FakeK5Bootloader(lose_blocks=range(5, 999)), Clock()).flash(firmware())
     with pytest.raises(ProtocolError, match="broke off 3 times"):
         Bootloader(FakeK5Bootloader(lose_answers=range(3, 999, 5)), Clock()).flash(firmware())
 
 
-def test_another_model_s_firmware_is_refused_before_anything_is_erased():
+def test_another_model_s_firmware_is_refused_before_anything_is_erased(on_the_clock):
     radio = FakeK5Bootloader()
     with pytest.raises(ProtocolError, match="does not take version 3.00.22; nothing was written"):
         Bootloader(radio, Clock()).flash(firmware("3.00.22"))

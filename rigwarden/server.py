@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import functools
 import time
+from contextlib import contextmanager
 from typing import Annotated
 
 import anyio
@@ -22,6 +23,7 @@ from .audit import AuditLog
 from .config import ConfigError, StationConfig
 from .contest import Logbook
 from .cty import CountryFile
+from .dock import Dock, dbm
 from .intake import LogIntake
 from .licence import check_transmission as licence_check
 from .memory.definition import load_definitions
@@ -44,7 +46,8 @@ INSTRUCTIONS = (
     "in a contest session it checks dupes, numbers and scores QSOs and writes Cabrillo. "
     "Radios on a programming cable can have their channel memories backed up, planned and "
     "written; each write waits for the operator to confirm it. The firmware of a Quansheng UV-K5 or "
-    "UV-K6 can be replaced from a file on the host, with a confirmation of its own."
+    "UV-K6 can be replaced from a file on the host, with a confirmation of its own. With the Quansheng "
+    "Dock firmware such a radio can be tuned, swept, watched and operated by its keys, except PTT."
 )
 
 STATUS_LEVELS = ("STRENGTH", "SWR", "ALC", "RFPOWER_METER_WATTS")
@@ -74,6 +77,23 @@ class Station:
         self.clients = {rig.id: RigctlClient(rig.endpoint) for rig in config.rigs if rig.endpoint}
         self._caps: dict[str, dict] = {}
         self._space_weather_fetch = space_weather_fetch
+
+    @contextmanager
+    def dock(self, rig_id: str):
+        """A session with a radio that runs the Quansheng Dock firmware, once it is allowed for the rig."""
+        link = self.programmer._link(rig_id)
+        definition = self.programmer.definitions[link.radio]
+        if not link.remote:
+            raise ProgrammingError(f"remote control of {rig_id} is off; set memory.remote to true for it in the "
+                                   "station config on the host")
+        protocol = self.programmer._protocol(link, definition)
+        if protocol.name != "quansheng-k5":
+            raise ProgrammingError("only a UV-K5 or UV-K6 with the Quansheng Dock firmware can be controlled")
+        with self.programmer._transfer(link, protocol) as port:
+            protocol.find_speed(port)
+            dock = Dock(port)
+            dock.version = dock.hello()
+            yield dock
 
     def caps(self, rig_id: str) -> dict | None:
         """Capabilities read from rigctld once per rig, or None while it is unreachable."""
@@ -532,6 +552,45 @@ def build_server(station: Station) -> MCPServer:
     firmware_write.__annotations__["confirmation"] = Annotated[
         ElicitationResult[FirmwareConfirmation], Resolve(ask_firmware_operator)]
     server.tool()(audited_async(firmware_write))
+
+    @server.tool()
+    @audited
+    def remote_status(rig_id: str) -> dict:
+        """Signal and screen of a UV-K5 or UV-K6 with the Quansheng Dock firmware. The picture is the
+        radio's screen in block characters. The signal is not calibrated."""
+        with station.dock(rig_id) as dock:
+            return {"rig": rig_id, "firmware": dock.version, "signal": dock.signal(), "picture": dock.picture()}
+
+    @server.tool()
+    @audited
+    def remote_press(rig_id: str, keys: list[str], hold_s: float = 0) -> dict:
+        """Press keys of the radio one after the other: 0 to 9, MENU, UP, DOWN, EXIT, STAR, F. hold_s
+        holds a single key, up to 3 seconds; STAR held for 1 starts a scan and EXIT ends it. PTT and the side
+        keys are not offered. The menu changes the radio's settings, so read the screen first."""
+        with station.dock(rig_id) as dock:
+            drawn = dock.press(keys, hold_s)
+            return {"rig": rig_id, "drawn": drawn, "picture": dock.picture()}
+
+    @server.tool()
+    @audited
+    def remote_tune(rig_id: str, freq_hz: int) -> dict:
+        """Listen on another frequency with the VFO in use. The radio keeps the frequency for its own
+        PTT as well."""
+        with station.dock(rig_id) as dock:
+            dock.tune(freq_hz)
+            return {"rig": rig_id, "freq_hz": freq_hz, "signal": dock.signal(), "picture": dock.picture()}
+
+    @server.tool()
+    @audited
+    def remote_sweep(rig_id: str, start_hz: int, stop_hz: int, step_hz: int = 12500, strongest: int = 10) -> dict:
+        """Measure the signal across a range once and name the strongest frequencies. The radio is deaf
+        for a few seconds meanwhile. Strengths are not calibrated; median shows the noise."""
+        with station.dock(rig_id) as dock:
+            found = dock.sweep(start_hz, stop_hz, step_hz)
+        ranked = sorted(found, key=lambda pair: -pair[1])[:max(1, min(strongest, 50))]
+        levels = sorted(rssi for _, rssi in found)
+        return {"rig": rig_id, "steps": len(found), "median_dbm": dbm(levels[len(levels) // 2]),
+                "strongest": [{"freq_hz": freq, "dbm": dbm(rssi)} for freq, rssi in ranked]}
 
     @server.tool()
     @audited

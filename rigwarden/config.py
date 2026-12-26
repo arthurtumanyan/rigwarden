@@ -25,12 +25,13 @@ class ConfigError(ValueError):
 class MemoryLink:
     """A programming cable: the radio definition, the serial port, whether writes are allowed,
     the firmware version of a radio whose model the operator checked by hand, and whether the
-    radio's firmware may be replaced."""
+    radio's firmware may be replaced or the radio controlled over the cable."""
     radio: str
     port: str
     write: bool
     firmware: str = ""
     flash: bool = False
+    remote: bool = False
 
 
 @dataclass(frozen=True)
@@ -206,4 +207,7 @@ def _memory_link(rig_id: str, raw) -> MemoryLink | None:
     flash = raw.get("flash", False)
     if not isinstance(flash, bool):
         raise ConfigError(f"rig {rig_id}: memory.flash must be true or false")
-    return MemoryLink(radio, port, write, firmware, flash)
+    remote = raw.get("remote", False)
+    if not isinstance(remote, bool):
+        raise ConfigError(f"rig {rig_id}: memory.remote must be true or false")
+    return MemoryLink(radio, port, write, firmware, flash, remote)

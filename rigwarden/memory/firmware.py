@@ -27,6 +27,8 @@ from dataclasses import dataclass
 from .protocols import ProtocolError, QuanshengK5
 
 BAUD = 38400
+SPEEDS = tuple(range(36800, 43201, 400))   # the clock of some radios is several percent off
+PROBE_SPEEDS = tuple(range(37200, 41201, 200))
 FLASH_SIZE = 0xF000
 BLOCK = 256
 VERSION_AT, VERSION_SIZE = 0x2000, 16
@@ -89,6 +91,9 @@ class Bootloader:
     """A radio in its firmware update mode, on an open port at 38400 baud."""
 
     SESSION = bytes.fromhex("8a8d9f1d")
+    TUNE_S = 1.0
+    PROBE_S = 0.7
+    OPENINGS = 5
     ANSWER_S = 5.0        # block 0 waits for the erasure of the whole flash
     SENDS = 3             # of one block that got no answer
     ATTEMPTS = 3          # from block 0
@@ -124,23 +129,118 @@ class Bootloader:
             self._buffer += self.port.read(64)
 
     def wait(self, seconds: float) -> str:
-        """Listen until the bootloader announces itself; returns its version. Nothing is sent."""
+        """Listen until the bootloader has announced the same version twice, as the announcement
+        carries no usable checksum; returns the version. Nothing is sent."""
         deadline = self.clock() + seconds
+        heard = set()
         while (left := deadline - self.clock()) > 0:
-            message = self._receive(left)
-            if message and message[:2] == b"\x18\x05" and len(message) == 0x14:
-                return UNNAMED
-            if message and message[:2] == b"\x18\x05" and len(message) >= 0x18:
-                text = message[0x14:0x24].split(b"\x00")[0]
-                if text and all(32 <= b <= 126 for b in text):
-                    return text.decode("ascii")
-        raise ProtocolError(f"no radio in firmware update mode was heard for {seconds:.0f} s: turn it off, hold PTT "
-                            "and turn it on (the screen stays dark and the lamp is lit), and press the plug fully in")
+            version = self._announced(self._receive(left))
+            if version in heard:
+                return version
+            if version:
+                heard.add(version)
+        raise ProtocolError(self._NOT_HEARD.format(seconds))
+
+    def connect(self, seconds: float) -> str:
+        """Wait for a radio in update mode at any of SPEEDS, find the speed that fits it and return the
+        version of its bootloader. Nothing is sent."""
+        deadline = self.clock() + seconds
+        while self.clock() < deadline:
+            for self.port.baudrate in (BAUD, 40400, 36800, 42400):
+                message = self._receive(1.0)
+                if message and message[:2] == b"\x18\x05":
+                    self.tune()
+                    return self.wait(5)
+        raise ProtocolError(self._NOT_HEARD.format(seconds))
+
+    _NOT_HEARD = ("no radio in firmware update mode was heard for {:.0f} s: turn it off, hold PTT and turn it on "
+                  "(the screen stays dark and the lamp is lit), and press the plug fully in")
+
+    def tune(self) -> int:
+        """Find the speed that fits the radio's clock, by listening at each of SPEEDS for a second;
+        the middle of those at which the announcements arrive whole and alike is set on the port.
+        Nothing is sent. On a UV-K6 38400 garbled every announcement, and 38800 to 41200 none."""
+        heard = {}
+        for speed in SPEEDS:
+            self.port.baudrate, self._buffer = speed, b""
+            self.port.read(4096)   # what came in at the last speed
+            deadline, heard[speed] = self.clock() + self.TUNE_S, []
+            while (left := deadline - self.clock()) > 0:
+                if (message := self._receive(left)) and message[:2] == b"\x18\x05":
+                    heard[speed].append(message)
+        every = [message for messages in heard.values() for message in messages]
+        if not every:
+            raise ProtocolError("the radio stopped announcing itself; nothing was written")
+        true = max(set(every), key=every.count)
+        good = [speed for speed in SPEEDS if heard[speed].count(true) >= 3 and set(heard[speed]) == {true}]
+        runs = [[good[0]]] if good else []
+        for speed in good[1:]:
+            runs[-1].append(speed) if speed - runs[-1][-1] == 400 else runs.append([speed])
+        if not runs:
+            raise ProtocolError("the announcements of the radio arrive damaged at every speed; nothing was written: "
+                                "press the plug fully in and charge the battery")
+        best = max(runs, key=len)
+        self.port.baudrate, self._buffer = best[(len(best) - 1) // 2], b""
+        self.port.read(4096)
+        return self.port.baudrate
+
+    @staticmethod
+    def _announced(message: bytes | None) -> str | None:
+        if not message or message[:2] != b"\x18\x05":
+            return None
+        if len(message) == 0x14:
+            return UNNAMED
+        text = message[0x14:0x24].split(b"\x00")[0]
+        return text.decode("ascii") if text and all(32 <= b <= 126 for b in text) else None
+
+    def _set_speed(self, speed: int) -> None:
+        self.port.baudrate = speed
+        self._receive(0.05)   # what is sent right after a change of speed can be lost
+        self._buffer = b""
+
+    def _refused(self) -> bool:
+        """Whether block 1 is refused: before a version has opened the write it is, and changes nothing;
+        afterwards, with no block 0 sent, it gets no answer."""
+        self._buffer = b""
+        self.port.write(self.frame(self._block_message(1, 2, bytes(BLOCK))))
+        deadline = self.clock() + self.PROBE_S
+        while (left := deadline - self.clock()) > 0:
+            answer = self._receive(left)
+            if answer and answer[:2] == b"\x1a\x05" and len(answer) >= 11 and answer[10]:
+                return True
+        return False
+
+    def _probe(self) -> None:
+        """Find the speed at which the radio hears the computer, which is a narrower range than the one
+        in which it is heard: 38600 to 39300 on a UV-K6 that was heard well from 38800 to 41200."""
+        good = []
+        for speed in PROBE_SPEEDS:
+            self._set_speed(speed)
+            if all(self._refused() for _ in range(3)):
+                good.append(speed)
+            elif good:
+                break
+        if not good:
+            raise ProtocolError("the radio is heard but does not hear the computer; nothing was written: press the "
+                                "plug fully in, and turn the radio off and into update mode again")
+        self._set_speed(good[(len(good) - 1) // 2])
+
+    def _open(self, version: str) -> None:
+        """Name the version until the bootloader has taken it. Nothing is erased yet."""
+        for _ in range(self.OPENINGS):
+            self.port.write(self.frame(b"\x30\x05\x10\x00" + version.encode("ascii").ljust(16, b"\x00")[:16]))
+            self._receive(0.05)
+            if not self._refused() and not self._refused():
+                return
+        raise ProtocolError(f"the bootloader does not take version {version}; nothing was written")
+
+    def _block_message(self, number: int, count: int, data: bytes) -> bytes:
+        return (b"\x19\x05\x0c\x01" + self.SESSION + struct.pack("<HHHH", number, count, len(data), 0)
+                + data.ljust(BLOCK, b"\x00"))
 
     def _send_block(self, number: int, count: int, data: bytes) -> bool:
         """Send a block until it is acknowledged; False when the bootloader refuses it."""
-        message = (b"\x19\x05\x0c\x01" + self.SESSION + struct.pack("<HHHH", number, count, len(data), 0)
-                   + data.ljust(BLOCK, b"\x00"))
+        message = self._block_message(number, count, data)
         for _ in range(self.SENDS):
             self.port.write(self.frame(message))
             deadline = self.clock() + self.ANSWER_S
@@ -159,8 +259,9 @@ class Bootloader:
         blocks = [firmware.data[at:at + BLOCK] for at in range(0, len(firmware.data), BLOCK)]
         if not blocks or len(blocks) * BLOCK > FLASH_SIZE:
             raise ProtocolError("the firmware does not fit the flash; nothing was written")
+        self._probe()
+        self._open(firmware.version)
         for _ in range(self.ATTEMPTS):
-            self.port.write(self.frame(b"\x30\x05\x10\x00" + firmware.version.encode("ascii").ljust(16, b"\x00")[:16]))
             for number, data in enumerate(blocks):
                 if not self._send_block(number, len(blocks), data):
                     if number == 0:

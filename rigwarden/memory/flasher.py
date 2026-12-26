@@ -102,8 +102,10 @@ class Flasher:
     def listen(self, rig: str) -> dict:
         update = self._loader(rig)
         with self._port(rig) as port:
-            version = Bootloader(port).wait(LISTEN_S)
-        return {"rig": rig, "bootloader": version, "known": version in update["bootloaders"]}
+            radio = Bootloader(port)
+            version = radio.connect(LISTEN_S)
+            speed = port.baudrate
+        return {"rig": rig, "bootloader": version, "known": version in update["bootloaders"], "speed": speed}
 
     def _port(self, rig: str):
         link = self.programmer._link(rig)
@@ -177,7 +179,7 @@ class Flasher:
         details = {"version": plan.firmware.version, "sha256": plan.firmware.sha256}
         with self._port(plan.rig) as port:
             radio = Bootloader(port)
-            version = radio.wait(LISTEN_S)
+            version = radio.connect(LISTEN_S)
             if version not in update["bootloaders"]:
                 raise ProgrammingError(f"bootloader {version} is not known here; nothing was written")
             try:
@@ -190,6 +192,8 @@ class Flasher:
                     f"{exc}. The radio may be without firmware now. Its bootloader is not touched: put the radio in "
                     "update mode again, then make the plan and write it again") from exc
         store.record("firmware_write", plan.rig, plan.backup, bootloader=version, **details)
-        return {"rig": plan.rig, "bootloader": version, "blocks_written": blocks, "acknowledged": True, **details,
-                "next": "The radio starts by itself; if it stays dark, pull the plug and turn it off and on. The flash cannot be read back: memory_backup shows the version "
-                        "that runs, and memory_diff with the earlier backup what changed in the settings memory."}
+        return {"rig": plan.rig, "bootloader": version, "speed": port.baudrate, "blocks_written": blocks,
+                "acknowledged": True, **details,
+                "next": "The radio starts by itself; if it stays dark, pull the plug and turn it off and on. The flash "
+                        "cannot be read back: memory_backup shows the version that runs, and memory_diff with the "
+                        "earlier backup what changed in the settings memory."}

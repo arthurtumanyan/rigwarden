@@ -22,7 +22,7 @@ config = HERE / "station.json"
 config.write_text(json.dumps({
     "callsign": "N0CALL", "grid": "AA00aa", "station_max_power_w": 10,
     "licence": {"profile": "profile.json", "sha256": file_sha256(HERE / "profile.json")},
-    "rigs": [{"id": "k6", "memory": {"radio": "quansheng-uv-k5", "port": PORT, "write": True, "flash": True}}],
+    "rigs": [{"id": "k6", "memory": {"radio": "quansheng-uv-k5", "port": PORT, "write": True, "flash": True, "remote": True}}],
     "wsjtx": {"host": "127.0.0.1", "port": 0}, "firmware_dir": "firmware", "data_dir": str(HERE / "data")}))
 (HERE / "data").mkdir(exist_ok=True)
 server = build_server(Station(load_config(config), WsjtxListener("127.0.0.1", 0)))
@@ -83,3 +83,17 @@ elif what == "restore":
     say(f"restore plan: writable {plan['writable']}, {len(plan['changes'])} channels, {len(plan['settings'])} settings, "
         f"problems {plan['problems']}")
     say(call("memory_write", plan_id=plan["id"]))
+elif what == "remote":
+    def view(title, result, lines=32):
+        say(title + ": " + json.dumps({k: v for k, v in result.items() if k not in ("picture", "rig")}))
+        for line in result.get("picture", [])[:lines]:
+            print("  |" + line)
+    view("EXIT twice", call("remote_press", rig_id="k6", keys=["EXIT", "EXIT"]))
+    view("status", call("remote_status", rig_id="k6"), 0)
+    view("tune 145.500", call("remote_tune", rig_id="k6", freq_hz=145500000))
+    view("sweep 144-146", call("remote_sweep", rig_id="k6", start_hz=144000000, stop_hz=146000000, strongest=4))
+    view("sweep 430-440", call("remote_sweep", rig_id="k6", start_hz=430000000, stop_hz=440000000, step_hz=25000, strongest=4))
+    view("scan on (STAR held)", call("remote_press", rig_id="k6", keys=["STAR"], hold_s=1))
+    time.sleep(3)
+    view("three seconds later", call("remote_status", rig_id="k6"))
+    view("EXIT", call("remote_press", rig_id="k6", keys=["EXIT"]))

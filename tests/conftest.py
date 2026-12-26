@@ -64,3 +64,11 @@ def station_config(tmp_path, rigctld):
     path = tmp_path / "station.json"
     path.write_text(json.dumps(config))
     return path
+
+
+@pytest.fixture(autouse=True)
+def short_listening(monkeypatch):
+    """The simulated bootloader answers at once, so that a hundredth of the time is enough."""
+    from rigwarden.memory.firmware import Bootloader
+    monkeypatch.setattr(Bootloader, "TUNE_S", 0.02)
+    monkeypatch.setattr(Bootloader, "PROBE_S", 0.02)

@@ -72,7 +72,7 @@ def test_backup_plan_confirm_flash_and_the_way_back(bench):
     plan = bench.plan()
     assert plan["backup"] == first["image"] and plan["way_back"]["version"] == "2.01.26" and "code" not in plan
     bench.radio = FakeK5Bootloader()
-    assert bench.ok("firmware_listen", rig_id="k5") == {"rig": "k5", "bootloader": "2.00.06", "known": True}
+    assert bench.ok("firmware_listen", rig_id="k5") == {"rig": "k5", "bootloader": "2.00.06", "known": True, "speed": 38400}
     assert not bench.radio.open
     error, result, asked = run(bench.server, "firmware_write", {"plan_id": plan["id"]}, type_code)
     assert not error, result
@@ -126,7 +126,7 @@ def test_a_file_that_changed_and_an_unknown_bootloader_stop_the_write(bench):
     assert "changed since the plan" in bench.refused("firmware_write", type_code, plan_id=plan["id"])[0]
     for version, named in (("5.00.01", "5.00.01"), ("", "without a version")):
         bench.radio = FakeK5Bootloader(version)
-        assert bench.ok("firmware_listen", rig_id="k5") == {"rig": "k5", "bootloader": named, "known": False}
+        assert bench.ok("firmware_listen", rig_id="k5") == {"rig": "k5", "bootloader": named, "known": False, "speed": 38400}
         assert f"{named} is not known" in bench.refused("firmware_write", type_code, plan_id=bench.plan()["id"])[0]
     assert bench.radio.transfers == 0
 

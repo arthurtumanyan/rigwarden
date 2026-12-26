@@ -64,13 +64,82 @@ class FakeK5(FakePort):
             self.reset = True
 
 
+class FakeDock(FakeK5):
+    """A UV-K6 with the Quansheng Dock firmware, whose clock is a little fast."""
+
+    def __init__(self, eeprom: bytes, firmware: str = "EGZUMER0_32_21q", speeds=range(38700, 39400)):
+        super().__init__(eeprom, firmware)
+        self.speeds, self.baudrate = speeds, 38400
+        self.frequency, self.pressed, self.held = 14_550_000, [], None
+        self.remote, self.sweeping = False, None
+        self.lose_sweep = self.half = False
+
+    def _draw(self, kind, start, line, text):
+        if self.remote:
+            self.output += bytes([0xB5, kind, start, line, 7, len(text)]) + text
+
+    def read(self, count: int) -> bytes:
+        if self.sweeping and len(self.output) < 400 and not self.lose_sweep:
+            middle, step, steps = self.sweeping
+            for first in range(0, steps, 100):
+                size = min(100, steps - first)
+                freqs = [middle + (n - (steps >> 1)) * step for n in range(first, first + size)]
+                levels = bytes(200 if f == 43_350_000 else 60 for f in freqs)
+                self._reply(b"\x08\x09\x66\x00" + bytes([size, first // 100]) + levels.ljust(100, b"\0"))
+        return super().read(count)
+
+    def write(self, data: bytes):
+        if self.baudrate not in self.speeds:
+            self.half = True   # a garbled message waits for more and swallows the next one
+            return
+        if self.half:
+            self.half = False
+            return
+        cmd = QuanshengK5.obfuscate(data[4:4 + data[2]])
+        kind, body = struct.unpack("<H", cmd[:2])[0], cmd[4:]
+        assert kind in (0x0514, 0x051B, 0x0527, 0x0801, 0x0803, 0x0808, 0x0809), hex(kind)
+        if self.sweeping and kind != 0x0809:
+            self.sweeping = None
+            return
+        if kind == 0x0514:
+            self.remote = body[:4] == b"\x78\x56\x34\x12"
+        if kind == 0x0527:
+            self._reply(b"\x28\x05\x04\x00" + struct.pack("<HBB", 120, 50, 3))
+        elif kind == 0x0801:
+            key = body[0] & 31
+            assert key not in (16, 17, 18)   # PTT and the side keys
+            if key == 19:
+                self.held = None
+            else:
+                self.pressed.append(key)
+                self.held = None if body[0] & 32 else key
+                self._draw(5, 0, 0, b"")
+                self._draw(0, 57, 2, b"25.00kHz")
+                self._draw(1, 0, 1, b"Sql")
+                self._draw(0, 0, 2, b"Step")
+        elif kind == 0x0803:
+            self.output += b"\xef" + bytes([0xFF]) + bytes(1023)
+        elif kind in (0x0808, 0x0809):
+            middle, step, steps = struct.unpack("<IIH", body[:10])
+            if steps:
+                assert steps < 0x300
+                self.sweeping = (middle, step, steps | 1)
+            else:
+                self.frequency, self.sweeping = middle, None
+        else:
+            super().write(data)
+
+
 class FakeK5Bootloader(FakePort):
     """A UV-K5 in its firmware update mode, with the rules read from bootloader 2.00.06.
     ``lose_answers`` and ``lose_blocks`` name transfers, counted from 0, that get lost."""
 
-    def __init__(self, version: str = "2.00.06", lose_answers=(), lose_blocks=()):
+    def __init__(self, version: str = "2.00.06", lose_answers=(), lose_blocks=(), garbled=(), speeds=range(37000, 40001),
+                 hears=range(37800, 39001), lose_openings=0):
         super().__init__()
-        self.version = version
+        self.speeds, self.hears, self.baudrate = speeds, hears, 38400
+        self.probes, self.lose_openings = 0, lose_openings
+        self.version, self.garbled = version, list(garbled)
         self.lose_answers, self.lose_blocks = set(lose_answers), set(lose_blocks)
         self.flash = bytearray(b"\x55" * 0xF000)
         self.open = False
@@ -83,20 +152,32 @@ class FakeK5Bootloader(FakePort):
                         + b"\xdc\xba")
 
     def read(self, count: int) -> bytes:
-        if not self.output and self.state == "idle":
+        if not self.output and self.garbled:
+            self._reply(b"\x18\x05\x20\x00" + bytes(16) + self.garbled.pop(0).encode().ljust(16, b"\x00"))
+        elif not self.output and self.state == "idle":
             self._reply(b"\x18\x05\x20\x00" + bytes(16) + self.version.encode().ljust(16, b"\x00") if self.version
                         else b"\x18\x05\x00\x00" + bytes(16))
-        return super().read(count)
+        data = super().read(count)
+        return data if self.baudrate in self.speeds else bytes(b | 0x80 if i % 9 == 4 else b for i, b in enumerate(data))
 
     def write(self, data: bytes):
+        if self.baudrate not in self.hears:
+            return
         length = struct.unpack("<H", data[2:4])[0]
         plain = QuanshengK5.obfuscate(data[4:4 + length + 2])
         cmd = plain[:length]
         assert data[:2] == b"\xab\xcd" and data[-2:] == b"\xdc\xba" and len(data) == length + 8
         assert struct.unpack("<H", plain[length:])[0] == QuanshengK5.crc16(cmd)
-        if cmd[:2] == b"\x30\x05":
+        if cmd[:2] == b"\x30\x05" and self.lose_openings:
+            self.lose_openings -= 1
+        elif cmd[:2] == b"\x30\x05":
             self.open |= cmd[4:5] in (b"*", self.version[:1].encode())
         elif cmd[:2] == b"\x19\x05":
+            if cmd[8:10] != b"\x00\x00" and (not self.open or self.state == "idle"):
+                self.probes += 1
+                if not self.open:
+                    self._reply(b"\x1a\x05\x08\x00" + bytes(6) + b"\x01\x00")
+                return
             transfer, self.transfers = self.transfers, self.transfers + 1
             if transfer not in self.lose_blocks:
                 self._block(cmd, transfer not in self.lose_answers)

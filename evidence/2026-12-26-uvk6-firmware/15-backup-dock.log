@@ -1,0 +1,3 @@
+[12:41:04] now 21dae2b4e171, {'firmware': 'EGZUMER0_32_21q', 'firmware_supported': False}, 17 channels
+[12:41:04] 19 bytes differ from 33e14c2f64ad: ['0xd30', '0xd31', '0xd32', '0xe73', '0xe78', '0xea0', '0xea1', '0xea2', '0xea8', '0xeac', '0xf47', '0x1ff0', '0x1ff1', '0x1ff2', '0x1ff3', '0x1ff4', '0x1ff5', '0x1ff6', '0x1ff7']; in the calibration (0x1e00-0x1fff): 8
+[12:41:04] {'channels': [('F6B', 'changed', ['freq_hz'])], 'settings': ['noaa_autoscan', 'voice', 'language', 'alarm_mode']}

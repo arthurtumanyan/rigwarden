@@ -1,0 +1,5 @@
+[12:37:34] before: frequency moves False
+[12:37:48] after STAR held: moves True
+[12:38:01] EXIT: ['439.925', 'F6  00  H', '403.200', 'F6  00  H']; moves True
+Tool 'memory_backup' failed: 'Error executing tool memory_backup: reply header: expected 4 bytes, got 0'
+[12:38:05] memory_backup: REFUSED OR FAILED: Error executing tool memory_backup: reply header: expected 4 bytes, got 0

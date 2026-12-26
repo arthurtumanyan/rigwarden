@@ -227,7 +227,7 @@ def firmware_listen(port_name: str, open_port=open_radio) -> int:
     try:
         port = open_port(port_name, BAUD, 0.1)
         try:
-            print(f"bootloader {Bootloader(port).wait(LISTEN_S)}")
+            print(f"bootloader {Bootloader(port).connect(LISTEN_S)}")
         finally:
             port.close()
     except (OSError, ProtocolError) as exc:
@@ -251,7 +251,7 @@ def firmware_flash(path: Path, port_name: str, backup: Path, way_back: Path, ope
         try:
             print("waiting for the radio: turn it off, hold PTT and turn it on", flush=True)
             radio = Bootloader(port)
-            version = radio.wait(LISTEN_S)
+            version = radio.connect(LISTEN_S)
             if version not in BOOTLOADERS:
                 raise ProtocolError(f"bootloader {version} is not known here ({', '.join(BOOTLOADERS)} is); "
                                     "nothing was written")

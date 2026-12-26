@@ -1,0 +1,5 @@
+[12:08:30] answered: EGZUMER v0.22
+[12:08:45] now 5e78485cccae, {'firmware': 'EGZUMER v0.22', 'firmware_supported': False}, 17 channels
+[12:08:45] 10 bytes differ from 33e14c2f64ad: ['0xd30', '0xd31', '0x1ff0', '0x1ff1', '0x1ff2', '0x1ff3', '0x1ff4', '0x1ff5', '0x1ff6', '0x1ff7']; in the calibration (0x1e00-0x1fff): 8
+[12:08:45] {'channels': [('F6B', 'changed', ['freq_hz'])], 'settings': []}
+exit=0

@@ -15,8 +15,8 @@ while not steady and time.monotonic() < end:
         port = open_serial(PORT, 38400, 0.1)
         try:
             radio = Bootloader(port)
-            version = radio.wait(60)
-            print(time.strftime("[%H:%M:%S]"), "update mode, bootloader", version, flush=True)
+            version = radio.connect(60)
+            print(time.strftime("[%H:%M:%S]"), "update mode, bootloader", version, "speed", port.baudrate, flush=True)
             if version not in BOOTLOADERS:
                 sys.exit("not a known bootloader; nothing is sent")
             began = last = time.monotonic()

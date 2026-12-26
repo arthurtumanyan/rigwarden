@@ -1,0 +1,13 @@
+[12:22:48] update mode, bootloader 2.00.06 speed 40000
+[12:22:58] steady for 10 s
+[12:22:59] plan {'id': '21cefdb2', 'rig': 'k6', 'firmware': {'file': 'dock-0.32.21q.bin', 'version': '*EGZUMER 7b6db5b', 'size': 59152, 'room': 61440, 'sha256': '4551504798e51e63cd3c00e9cb938ff54b9022eaaf404b3750d82ed8c4692386', 'alternative': True}, 'way_back': {'file': 'stock-2.01.36.bin', 'version': '2.01.36', 'size': 59008, 'room': 61440, 'sha256': 'd1d88763a471e5bcd8cd4704ed6e22822541c66fd6d5c918194f0a323a994d3a', 'alternative': False}, 'backup': '5e78485cccae', 'warnings': ['the latest backup was read from firmware EGZUMER v0.22, and the way back is 2.01.36', "the firmware now in the radio cannot be read out; only the file for the way back brings the maker's firmware back"]}
+[12:22:59] asked: REPLACE THE FIRMWARE of k6 (/dev/serial/by-path/pci-0000:00:14.0-usb-0:10.2:1.0-port0).
+  new: *EGZUMER 7b6db5b (dock-0.32.21q.bin, 59152 bytes, SHA-256 4551504798e51e63...)
+  way back: 2.01.36 (stock-2.01.36.bin); memory backup 5e78485cccae
+  note: the latest backup was read from firmware EGZUMER v0.22, and the way back is 2.01.36
+  note: the firmware now in the radio cannot be read out; only the file for the way back brings the maker's firmware back
+The firmware in the radio is erased first. The battery has to be charged, and the plug must not be moved until it is done (about a minute).
+Update mode: turn the radio off, hold PTT and turn it on. The screen stays dark and the lamp is lit. Press the plug fully in.
+Type BB48 to write, or decline.
+Tool 'firmware_write' failed: 'Error executing tool firmware_write: block 0 of 232 was not acknowledged. The radio may be without firmware now. Its bootloader is not touched: put the radio in update mode again, then make the plan and write it again'
+[12:23:34] firmware_write: REFUSED OR FAILED: Error executing tool firmware_write: block 0 of 232 was not acknowledged. The radio may be without firmware now. Its bootloader is not touched: put the radio in update mode again, then make the plan and write it again
