@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,7 @@ from rigwarden.memory.protocols import protocol_for
 DEFS = load_definitions((BUILTIN_DIR,))
 K5, UV5R, FT70 = DEFS["quansheng-uv-k5"], DEFS["baofeng-uv-5r"], DEFS["yaesu-ft70d"]
 UV82 = DEFS["baofeng-uv-82"]
+UV10R = DEFS["baofeng-uv-10r"]
 
 
 def blank(definition):
@@ -40,7 +42,8 @@ def record(definition, image, number, size=16):
 
 
 def test_builtin_definitions_load_with_their_protocols():
-    assert set(DEFS) >= {"quansheng-uv-k5", "baofeng-uv-5r", "baofeng-uv-82", "yaesu-ft70d"}
+    assert set(DEFS) >= {"quansheng-uv-k5", "baofeng-uv-5r", "baofeng-uv-82", "baofeng-uv-10r",
+                         "yaesu-ft70d"}
     for definition in DEFS.values():
         protocol_for(definition.protocol, definition.image_size)
         summary = definition.summary()
@@ -66,6 +69,15 @@ def test_uv82_record_matches_the_uv5r_but_names_keep_their_case():
     assert record(UV82, images["baofeng-uv-82"], 127) == record(UV5R, images["baofeng-uv-5r"], 127)
     assert UV82.decode(images["baofeng-uv-82"], 127).name == "Pmr1"
     assert UV5R.decode(images["baofeng-uv-5r"], 127).name == "PMR1"
+
+
+@pytest.mark.parametrize("power, stored, read_as_uv5r", [("High", 0, "High"), ("Mid", 1, "Low"), ("Low", 2, "stored 2")])
+def test_uv10r_stores_three_power_levels(power, stored, read_as_uv5r):
+    image = blank(UV10R)
+    UV10R.apply(image, 5, Channel(5, 145_500_000, "CALL", power=power))
+    assert record(UV10R, image, 5)[14] & 3 == stored
+    assert UV10R.decode(image, 5).power == power
+    assert UV5R.decode(image, 5).power == read_as_uv5r       # why the two versions need two definitions
 
 
 def test_uv5r_dcs_codes_and_tx_off():
@@ -120,16 +132,43 @@ def test_ft70_single_tone_rules():
     assert any("no squelch type" in r for r in reasons)
 
 
-def test_ft70_refuses_to_clear_bank_members_and_the_priority_channel():
+def test_ft70_refuses_to_clear_the_priority_channel():
     image = blank(FT70)
-    for n in (1, 2):
-        FT70.apply(image, n, Channel(n, 145_500_000, power="Low"))
-    image[5450:5452] = (0).to_bytes(2, "big")      # memory 1 in bank 1
-    image[1484:1486] = (1).to_bytes(2, "big")      # memory 2 is the priority channel
-    with pytest.raises(ChannelError, match="bank"):
-        FT70.apply(image, 1, None)
+    FT70.apply(image, 2, Channel(2, 145_500_000, power="Low"))
+    image[1484:1486] = (1).to_bytes(2, "big")
     with pytest.raises(ChannelError, match="priority"):
         FT70.apply(image, 2, None)
+
+
+def test_an_unknown_power_is_shown_and_kept():
+    image = blank(UV5R)
+    UV5R.apply(image, 9, Channel(9, 145_500_000, "A", power="Low"))
+    at = UV5R.tables["record"].offset + 9 * 16 + 14
+    image[at] = image[at] & ~3 | 2                 # Low on a radio with three levels
+    ch = UV5R.decode(image, 9)
+    assert ch.power == "stored 2"
+    UV5R.apply(image, 9, replace(ch, name="B", freq_hz=145_600_000))
+    assert UV5R.decode(image, 9) == replace(ch, name="B", freq_hz=145_600_000) and image[at] & 3 == 2
+    with pytest.raises(ChannelError, match="power must be one of High, Low"):
+        UV5R.apply(image, 10, replace(ch, number=10))
+    assert roundtrip(UV5R, bytes(image))["problems"] == [
+        "channel 9: power stored 2 is not a level the definition knows"]
+    assert ",stored" not in to_chirp_csv([ch], UV5R.power_watts())
+    UV5R.apply(image, 9, replace(ch, power="Low"))
+    assert image[at] & 3 == 1
+
+
+def test_tried_on_radio_names_what_the_definition_has():
+    raw = json.loads(FT70.path.read_text(encoding="utf-8"))
+    assert FT70.summary()["not_tried_on_radio"] == ["special_channels", "settings", "banks"]
+    for tried, reason in (
+            ({"zones": {"fields": ["name"], "result": "added"}}, "has no zones, only channels, special_channels, set"),
+            ({"banks": {"fields": ["name"], "result": ""}}, "banks needs the fields"),
+            ({"banks": {"fields": [], "result": "read"}}, "banks needs the fields"),
+            ({"settings": {"fields": ["volume", "loudness"], "result": "set"}}, "settings has no field loudness"),
+            ({"channels": {"fields": ["frequency"], "result": "set"}}, "channels has no field frequency")):
+        with pytest.raises(DefinitionError, match=reason):
+            parse_definition({**raw, "tried_on_radio": tried})
 
 
 def test_editing_keeps_bits_the_definition_does_not_describe():
@@ -139,6 +178,17 @@ def test_editing_keeps_bits_the_definition_does_not_describe():
     image[start + 12] = 0x35          # PTT ID code and other bits set on the radio
     UV5R.apply(image, 9, Channel(9, 145_500_000, "B", power="High"))
     assert image[start + 12] == 0x35
+
+
+def test_a_simplex_channel_keeps_the_offset_the_radio_stored():
+    image = blank(FT70)
+    FT70.apply(image, 1, Channel(1, 145_500_000, power="Low"))
+    offset = FT70.tables["record"].offset + 24
+    image[offset:offset + 3] = b"\x00\x06\x00"      # 600 kHz, unused while the duplex is simplex
+    FT70.apply(image, 1, Channel(1, 145_550_000, power="Low"))
+    assert FT70.decode(image, 1).freq_hz == 145_550_000 and image[offset:offset + 3] == b"\x00\x06\x00"
+    FT70.apply(image, 1, Channel(1, 145_550_000, duplex="-", offset_hz=1_600_000, power="Low"))
+    assert image[offset:offset + 3] == b"\x00\x16\x00"
 
 
 def test_radio_limits_are_reported():

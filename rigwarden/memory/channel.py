@@ -9,7 +9,7 @@ from __future__ import annotations
 import csv
 import io
 import re
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 
 CTCSS_TONES = (
     67.0, 69.3, 71.9, 74.4, 77.0, 79.7, 82.5, 85.4, 88.5, 91.5, 94.8, 97.4,
@@ -29,6 +29,7 @@ DCS_CODES = (
     731, 732, 734, 743, 754,
 )
 
+DCS_LISTS = {"standard": DCS_CODES, "standard+645": tuple(sorted(DCS_CODES + (645,)))}
 DUPLEXES = ("", "+", "-", "split", "off")
 MODES = ("FM", "NFM", "AM", "NAM", "DN", "DMR")
 
@@ -71,9 +72,34 @@ def parse_tone(text: str) -> Tone | None:
     return Tone("ctcss", hz)
 
 
+def tone_from_code(value: int, spec: dict) -> Tone | None:
+    """The tone of a 16-bit code: tenths of a Hz from ``ctcss_min`` up, below that one
+    more than the position in the DCS list, plus ``reversed_add`` when inverted."""
+    if value in spec["none"]:
+        return None
+    if value >= spec["ctcss_min"]:
+        hz = round(value / 10, 1)
+        return Tone("ctcss", hz) if hz in CTCSS_TONES else None
+    dcs, add = DCS_LISTS[spec.get("dcs", "standard")], spec["reversed_add"]
+    inverted = value > add
+    i = value - add - 1 if inverted else value - 1
+    return Tone("dcs", dcs[i], inverted) if 0 <= i < len(dcs) else None
+
+
+def tone_to_code(tone: Tone | None, spec: dict) -> int:
+    if tone is None:
+        return spec["none"][0]
+    if tone.kind == "ctcss":
+        return int(round(tone.value * 10))
+    dcs = DCS_LISTS[spec.get("dcs", "standard")]
+    if tone.value not in dcs:
+        raise ChannelError(f"DCS {tone.value:03d} is not available on this radio")
+    return dcs.index(tone.value) + 1 + (spec["reversed_add"] if tone.reversed else 0)
+
+
 @dataclass(frozen=True)
 class Channel:
-    number: int
+    number: int | str      # a memory number, or the name of a special channel such as "Home1"
     freq_hz: int
     name: str = ""
     duplex: str = ""       # "", "+", "-", "split" (offset_hz is then the TX frequency), "off" (no TX)
@@ -83,6 +109,7 @@ class Channel:
     rx_tone: str = ""
     power: str = ""        # a power level name of the radio
     skip: bool = False     # left out of the scan
+    extra: dict = field(default_factory=dict)   # further fields of this radio's channels, by name
 
     def tx_hz(self) -> int | None:
         """The transmit frequency, or None when the channel cannot transmit."""
@@ -99,23 +126,32 @@ class Channel:
     def as_dict(self) -> dict:
         data = asdict(self)
         data["tx_hz"] = self.tx_hz()
+        if not self.extra:
+            del data["extra"]
         return data
+
+
+def channel_number(value) -> int | str:
+    """A memory number, or the name of a special channel as it is given."""
+    text = str(value).strip()
+    return int(text) if text.lstrip("-").isdecimal() else text
 
 
 def channel_from_dict(data: dict) -> Channel:
     """Build a channel from tool input, checking only the radio-neutral rules."""
     known = {"number", "freq_hz", "name", "duplex", "offset_hz", "mode", "tx_tone", "rx_tone",
-             "power", "skip"}
+             "power", "skip", "extra"}
     unknown = set(data) - known - {"tx_hz"}
     if unknown:
         raise ChannelError(f"unknown channel fields: {', '.join(sorted(unknown))}")
     try:
         channel = Channel(
-            number=int(data["number"]), freq_hz=int(data["freq_hz"]),
+            number=channel_number(data["number"]), freq_hz=int(data["freq_hz"]),
             name=str(data.get("name", "")), duplex=str(data.get("duplex", "")),
             offset_hz=int(data.get("offset_hz", 0)), mode=str(data.get("mode", "FM")).upper(),
             tx_tone=str(data.get("tx_tone", "")), rx_tone=str(data.get("rx_tone", "")),
             power=str(data.get("power", "")), skip=bool(data.get("skip", False)),
+            extra=dict(data.get("extra", {})),
         )
     except KeyError as exc:
         raise ChannelError(f"channel field missing: {exc.args[0]}") from exc

@@ -20,8 +20,8 @@ No code in this phase can key a transmitter. The rigctld client sends only comma
 | contest_check | Dupe and new-multiplier check before working a station |
 | contest_score | QSOs, dupes, points, multipliers, claimed score, QSOs needing attention |
 | log_export_cabrillo | A contest session as a Cabrillo 3.0 log |
-| memory_radios, memory_backup, memory_channels, memory_diff, memory_verify | Channel memories of radios on a programming cable |
-| memory_plan, memory_write | Plan channel edits and write them after the operator confirms |
+| memory_radios, memory_backup, memory_backups, memory_channels, memory_settings, memory_lists, memory_diff, memory_verify | Channels, settings and lists of radios on a programming cable |
+| memory_plan, memory_write | Plan edits of channels, settings and lists, or put an earlier backup back, and write after the operator confirms |
 | memory_export | A memory image as a CHIRP .img file or CHIRP CSV |
 | audit_tail | Hash-chained audit log of every call |
 
@@ -51,7 +51,9 @@ Any rig with a Hamlib backend works through rigctld; what it supports is read fr
 
 ## Memory programming
 
-Radios with a programming cable (UV-K5, UV-5R, UV-82, FT-70D, AT-D878UVII so far) can be backed up, edited and written through a `memory` block on their rig entry. Writes are off until `memory.write` is true, every channel that can transmit must fit the licence profile, and the operator confirms each write by typing a code. Radios are JSON definitions; `python -m rigwarden radio-new` and `radio-check` help add one. See `RADIOS.md`.
+Radios with a programming cable (UV-K5, UV-K6, UV-5R, UV-82, UV-10R, FT-70D, AT-D878UVII so far) can be backed up, edited and written through a `memory` block on their rig entry. Writes are off until `memory.write` is true, every channel, changed VFO and changed list entry that can transmit must fit the licence profile, band limits and calibration are read only, and the operator confirms each write by typing a code. Radios are JSON definitions; `python -m rigwarden radio-new` and `radio-check` help add one. See `RADIOS.md`.
+
+The Baofeng DM-1702 is defined too, with its settings, zones, contacts, group lists and messages; the channels of a scan list are shown only. On a radio with firmware V02.02.022 a channel, a zone, a contact, a group list, a message, two settings, a scan list name and the power of a VFO were written, read back and restored; the other fields have been written to a simulated radio only.
 
 ## Running
 

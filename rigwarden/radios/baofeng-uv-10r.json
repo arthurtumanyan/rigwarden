@@ -1,0 +1,326 @@
+{
+ "format": "rigwarden-radio/1",
+ "id": "baofeng-uv-10r",
+ "vendor": "Baofeng",
+ "model": "UV-10R",
+ "tried_on_radio": {
+  "channels": {
+   "fields": ["freq_hz", "name", "clear"],
+   "result": "2026-12-25, firmware HN5RV011: channel 127 added, receive only at Mid power, and the old memory put back; every read-back matched byte for byte, the radio's screen was not checked"
+  },
+  "settings": {
+   "fields": ["squelch"],
+   "result": "2026-12-25, firmware HN5RV011: squelch changed from 3 to 2 and put back; every read-back matched byte for byte, the effect on the radio was not checked"
+  }
+ },
+ "notes": [
+  "For the version with three power levels: menu 2 (TXP) offers HIGH, MID and LOW. The UV-10R is also sold with HIGH and LOW only, where the value for Mid means Low.",
+  "A firmware version such as HN5RV011 does not tell the two apart, so check menu 2 and set memory.firmware for that rig. Without it the radio can be read, never written.",
+  "Settings are read and written (memory_settings). Turn the radio off and on after a write, so that it reads them again. Squelch thresholds and band limits are read only.",
+  "Same memory map as the UV-5R; power is stored as on the BF-F8HP.",
+  "Turn the radio on with the cable already plugged in and the volume up."
+ ],
+ "sources": [
+  "CHIRP driver chirp/drivers/uv5r.py, class BaofengBFF8HPRadio (read for the protocol and memory map; no code copied)",
+  "Versions with two and with three power levels: chirpmyradio.com issues 9385 and 10000",
+  "Output power: the figures CHIRP gives for the BF-F8HP; not measured"
+ ],
+ "chirp": {
+  "vendor": "Baofeng",
+  "model": "BF-F8HP",
+  "rclass": "BaofengBFF8HPRadio"
+ },
+ "protocol": {
+  "name": "baofeng-uv5r",
+  "baud": 9600,
+  "idents": [
+   "50bbff20120725",
+   "50bbff20140413"
+  ],
+  "firmware_markers": [
+   "BFP3V3 F",
+   "N5R-3",
+   "N5R3",
+   "F5R3",
+   "BFT"
+  ],
+  "write_ranges": [
+   [
+    0,
+    3312
+   ],
+   [
+    3328,
+    3568
+   ],
+   [
+    3584,
+    6144
+   ],
+   [
+    7904,
+    7920
+   ]
+  ]
+ },
+ "image": {
+  "size": 6472
+ },
+ "rx_ranges_hz": [
+  [
+   136000000,
+   174000000
+  ],
+  [
+   400000000,
+   520000000
+  ]
+ ],
+ "tx_ranges_hz": [
+  [
+   130000000,
+   180000000
+  ],
+  [
+   400000000,
+   521000000
+  ]
+ ],
+ "channels": {
+  "first": 0,
+  "count": 128,
+  "tables": {
+   "record": {
+    "offset": 8,
+    "stride": 16
+   },
+   "name": {
+    "offset": 4104,
+    "stride": 16
+   }
+  },
+  "empty_when": [
+   {
+    "raw": {
+     "at": 0,
+     "size": 1
+    },
+    "in": [
+     "ff"
+    ]
+   }
+  ],
+  "create": [
+   {
+    "fill": 0,
+    "table": "record",
+    "size": 16
+   }
+  ],
+  "clear": [
+   {
+    "fill": 255,
+    "table": "record",
+    "size": 16
+   },
+   {
+    "fill": 255,
+    "table": "name",
+    "size": 16
+   }
+  ],
+  "freq": {
+   "at": 0,
+   "size": 4,
+   "type": "bcd",
+   "endian": "little",
+   "unit_hz": 10
+  },
+  "tx": {
+   "scheme": "absolute",
+   "split_above_hz": 70000000,
+   "freq": {
+    "at": 4,
+    "size": 4,
+    "type": "bcd",
+    "endian": "little",
+    "unit_hz": 10
+   }
+  },
+  "mode": {
+   "fields": {
+    "wide": {
+     "byte": 15,
+     "shift": 6
+    }
+   },
+   "values": {
+    "FM": {
+     "wide": 1
+    },
+    "NFM": {
+     "wide": 0
+    }
+   }
+  },
+  "tones": {
+   "scheme": "code16",
+   "dcs": "standard+645",
+   "ctcss_min": 600,
+   "reversed_add": 105,
+   "none": [
+    0,
+    65535
+   ],
+   "tx": {
+    "at": 10,
+    "size": 2,
+    "endian": "little"
+   },
+   "rx": {
+    "at": 8,
+    "size": 2,
+    "endian": "little"
+   }
+  },
+  "name": {
+   "table": "name",
+   "at": 0,
+   "length": 7,
+   "pad": 255,
+   "charset": "ABCDEFGHIJKLMNOPQRSTUVWXYZ 1234567890!@#$%^&*()+-=[]:\";'<>?,./",
+   "upper": true
+  },
+  "power": {
+   "bits": {
+    "byte": 14,
+    "shift": 0,
+    "width": 2
+   },
+   "levels": [
+    {
+     "name": "High",
+     "watts": 8.0,
+     "value": 0
+    },
+    {
+     "name": "Mid",
+     "watts": 4.0,
+     "value": 1
+    },
+    {
+     "name": "Low",
+     "watts": 1.0,
+     "value": 2
+    }
+   ]
+  },
+  "skip": {
+   "fields": {
+    "scan": {
+     "byte": 15,
+     "shift": 2
+    }
+   },
+   "values": {
+    "skip": {
+     "scan": 0
+    },
+    "scan": {
+     "scan": 1
+    }
+   }
+  },
+  "extra": {
+   "busy_lock": {
+    "label": "No transmit while the channel is busy",
+    "kind": "bool",
+    "at": 15,
+    "shift": 3,
+    "width": 1
+   },
+   "ptt_id": {
+    "label": "PTT-ID is sent at",
+    "kind": "choice",
+    "at": 15,
+    "shift": 0,
+    "width": 2,
+    "values": [
+     "off",
+     "start",
+     "end",
+     "both"
+    ]
+   },
+   "signal_code": {
+    "label": "PTT-ID code",
+    "kind": "number",
+    "at": 12,
+    "shift": 0,
+    "width": 4,
+    "min": 1,
+    "max": 15,
+    "add": 1
+   }
+  }
+ },
+ "settings_like": "baofeng-uv-5r",
+ "settings": {
+  "vfo_{n}_freq": {
+   "label": "VFO {n} frequency",
+   "group": "vfo",
+   "kind": "number",
+   "at": 3856,
+   "size": 8,
+   "stored": "digit_bytes",
+   "scale": 10,
+   "unit": "Hz",
+   "ranges": [
+    [
+     136000000,
+     174000000
+    ],
+    [
+     400000000,
+     520000000
+    ]
+   ],
+   "from_freq": {
+    "at": 3874,
+    "shift": 0,
+    "width": 1,
+    "ranges": [
+     [
+      400000000,
+      521000000,
+      1
+     ]
+    ],
+    "default": 0
+   },
+   "items": [
+    "A",
+    "B"
+   ],
+   "stride": 32
+  },
+  "vfo_{n}_power": {
+   "label": "VFO {n} power",
+   "group": "vfo",
+   "kind": "choice",
+   "at": 3879,
+   "shift": 0,
+   "width": 2,
+   "values": [
+    "High",
+    "Mid",
+    "Low"
+   ],
+   "items": [
+    "A",
+    "B"
+   ],
+   "stride": 32
+  }
+ }
+}

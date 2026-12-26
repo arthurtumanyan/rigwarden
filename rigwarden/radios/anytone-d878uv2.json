@@ -3,122 +3,112 @@
  "id": "anytone-d878uv2",
  "vendor": "AnyTone",
  "model": "AT-D878UVII",
+ "tried_on_radio": {
+  "channels": {
+   "fields": ["name"],
+   "result": "2026-12-26, version V100: channel 1 renamed and put back; full reads of every bank that can be written showed this change and no other, the radio's screen was not checked"
+  },
+  "settings": {
+   "fields": ["squelch_a"],
+   "result": "2026-12-26, version V100: squelch A changed from 1 to 2 and put back; checked by the same full reads, the effect on the radio was not checked"
+  },
+  "contacts": {
+   "fields": ["name", "call", "dmr_id", "clear"],
+   "result": "2026-12-26, version V100: contact 2 added as a private call and cleared; checked by the same full reads, the radio's screen was not checked"
+  }
+ },
  "notes": [
-  "Channels 1-4000 only: zones, scan lists, contacts, radio IDs and settings are read to check references and never written.",
-  "FM channels can be added and edited. DMR channels can be renamed and retuned, but new DMR channels need a contact, colour code and time slot: make those on the radio or with its own software.",
-  "A channel that is in a zone or a scan list is not cleared; take it out first. A new channel is in no zone until you add it.",
-  "The codeplug layout follows qdmr's documentation of the D878UVII; check a backup against the radio before the first write.",
+  "Channels 1-4000, both VFOs, the menu settings and 21 lists: zones, scan lists, contacts, group lists, radio IDs, roaming, messages, APRS, hot keys, FM broadcast and signalling codes.",
+  "Written from the documented layout and checked against a capture of the maker's own software writing a D878UV; a D878UVII (version V100) was read many times with the same result, and its channels, zone, contact and menu sit where described. A channel name, a contact and a setting were written to it and put back, and nothing else changed.",
+  "Not read at all: encryption keys, the call sign database, pictures, and the block with the frequency range, serial number and test mode.",
+  "The radio restarts when a transfer ends, and stores a write only then.",
   "CHIRP has no driver for this radio, so exported .img files are for rigwarden only; CSV export works."
  ],
  "sources": [
-  "qdmr lib/d868uv_codeplug.hh, lib/d878uv_codeplug.hh, lib/anytone_codeplug.cc, lib/anytone_interface.cc and doc/code/anytone_channel.txt (read for the protocol and memory map; no code copied)"
+  "qdmr lib/anytone_codeplug.cc, lib/d868uv_codeplug.hh, lib/d878uv_codeplug.cc, lib/d878uv2_codeplug.hh, lib/anytone_interface.cc and doc/code (read for the protocol and memory map; no code copied)",
+  "qdmr doc/reveng/anytone/d878uv/d878uv_base.hex, what the maker's software wrote to a D878UV (compared, not copied)"
  ],
  "chirp": {},
  "protocol": {
   "name": "anytone",
   "baud": 115200,
-  "models": [
-   "D878UV2"
-  ],
+  "models": ["D878UV2"],
+  "write_versions": ["V100"],
   "segments": [
-   {
-    "name": "channel_bitmap",
-    "image": 512000,
-    "radio": 38540544,
-    "size": 512,
-    "writable": true
-   },
-   {
-    "name": "zone_bitmap",
-    "image": 512512,
-    "radio": 38540032,
-    "size": 32
-   },
-   {
-    "name": "scan_list_bitmap",
-    "image": 640544,
-    "radio": 38540096,
-    "size": 32
-   },
-   {
-    "name": "channels",
-    "image": 0,
-    "radio": 8388608,
-    "item_size": 64,
-    "count": 4000,
-    "per_bank": 128,
-    "bank_stride": 262144,
-    "enabled_by": "channel_bitmap",
-    "writable": true
-   },
-   {
-    "name": "channel_extensions",
-    "image": 256000,
-    "radio": 8396800,
-    "item_size": 64,
-    "count": 4000,
-    "per_bank": 128,
-    "bank_stride": 262144,
-    "enabled_by": "channel_bitmap",
-    "writable": true
-   },
-   {
-    "name": "zones",
-    "image": 512544,
-    "radio": 16777216,
-    "item_size": 512,
-    "count": 250,
-    "enabled_by": "zone_bitmap"
-   },
-   {
-    "name": "scan_lists",
-    "image": 640576,
-    "radio": 17301504,
-    "item_size": 512,
-    "count": 250,
-    "per_bank": 16,
-    "bank_stride": 262144,
-    "enabled_by": "scan_list_bitmap"
-   }
+   {"name": "channel_bitmap", "image": 0, "radio": 38540544, "size": 512, "writable": true},
+   {"name": "zone_bitmap", "image": 512, "radio": 38540032, "size": 32, "writable": true},
+   {"name": "hidden_zones", "image": 544, "radio": 38540128, "size": 32, "writable": true},
+   {"name": "radio_id_bitmap", "image": 576, "radio": 38540064, "size": 32, "writable": true},
+   {"name": "scan_list_bitmap", "image": 608, "radio": 38540096, "size": 32, "writable": true},
+   {"name": "contact_bitmap", "image": 640, "radio": 40108032, "size": 1280, "writable": true},
+   {"name": "group_list_bitmap", "image": 1920, "radio": 39586576, "size": 32, "writable": true},
+   {"name": "dtmf_contact_flags", "image": 1952, "radio": 42991872, "size": 128, "writable": true},
+   {"name": "message_flags", "image": 2080, "radio": 23332864, "size": 144, "writable": true},
+   {"name": "roaming_channel_bitmap", "image": 2224, "radio": 17047552, "size": 32, "writable": true},
+   {"name": "roaming_zone_bitmap", "image": 2256, "radio": 17047680, "size": 16, "writable": true},
+   {"name": "five_tone_bitmap", "image": 2272, "radio": 38538368, "size": 16, "writable": true},
+   {"name": "two_tone_bitmap", "image": 2288, "radio": 38539904, "size": 16, "writable": true},
+   {"name": "two_tone_decode_bitmap", "image": 2304, "radio": 38544896, "size": 16, "writable": true},
+   {"name": "status_message_bitmap", "image": 2320, "radio": 39586560, "size": 16, "writable": true},
+   {"name": "channels", "image": 2336, "radio": 8388608, "item_size": 64, "count": 4000, "per_bank": 128, "bank_stride": 262144, "enabled_by": "channel_bitmap", "writable": true},
+   {"name": "channel_extensions", "image": 258336, "radio": 8396800, "item_size": 64, "count": 4000, "per_bank": 128, "bank_stride": 262144, "enabled_by": "channel_bitmap", "writable": true},
+   {"name": "vfos", "image": 514336, "radio": 16517120, "size": 128, "writable": true},
+   {"name": "zones", "image": 514464, "radio": 16777216, "item_size": 512, "count": 250, "enabled_by": "zone_bitmap", "writable": true},
+   {"name": "zone_names", "image": 642464, "radio": 39059456, "item_size": 32, "count": 250, "enabled_by": "zone_bitmap", "writable": true},
+   {"name": "zone_selection", "image": 650464, "radio": 38797568, "size": 1024, "writable": true},
+   {"name": "scan_lists", "image": 651488, "radio": 17301504, "item_size": 144, "count": 250, "item_step": 512, "per_bank": 16, "bank_stride": 262144, "enabled_by": "scan_list_bitmap", "writable": true},
+   {"name": "contacts", "image": 687488, "radio": 40370176, "item_size": 400, "count": 2500, "per_bank": 250, "bank_stride": 262144, "enabled_by": "contact_bitmap", "flag_value": 0, "entries": 4, "writable": true},
+   {"name": "contact_order", "image": 1687488, "radio": 39845888, "item_size": 4, "count": 10000, "enabled_by": "contact_bitmap", "flag_value": 0, "packed": true, "writable": true},
+   {"name": "contact_ids", "image": 1727488, "radio": 75497472, "item_size": 8, "count": 10000, "enabled_by": "contact_bitmap", "flag_value": 0, "packed": true, "writable": true},
+   {"name": "group_lists", "image": 1807488, "radio": 43515904, "item_size": 288, "count": 250, "item_step": 512, "enabled_by": "group_list_bitmap", "writable": true},
+   {"name": "radio_ids", "image": 1879488, "radio": 39321600, "item_size": 32, "count": 250, "enabled_by": "radio_id_bitmap", "writable": true},
+   {"name": "primary_id", "image": 1887488, "radio": 39329792, "size": 32, "writable": true},
+   {"name": "dtmf_contacts", "image": 1887520, "radio": 43253760, "item_size": 48, "count": 64, "enabled_by": "dtmf_contact_flags", "flag_bits": 8, "flag_value": 0, "entries": 2, "writable": true},
+   {"name": "dtmf_contact_order", "image": 1890592, "radio": 42991616, "size": 128, "writable": true},
+   {"name": "messages", "image": 1890720, "radio": 34865152, "item_size": 256, "count": 100, "per_bank": 8, "bank_stride": 262144, "enabled_by": "message_flags", "flag_bits": 8, "flag_value": 0, "writable": true},
+   {"name": "message_order", "image": 1916320, "radio": 23330816, "item_size": 16, "count": 100, "enabled_by": "message_flags", "flag_bits": 8, "flag_value": 0, "packed": true, "writable": true},
+   {"name": "roaming_channels", "image": 1917920, "radio": 17039360, "item_size": 32, "count": 250, "enabled_by": "roaming_channel_bitmap", "writable": true},
+   {"name": "roaming_zones", "image": 1925920, "radio": 17051648, "item_size": 128, "count": 64, "enabled_by": "roaming_zone_bitmap", "writable": true},
+   {"name": "quick_calls", "image": 1934112, "radio": 39583744, "size": 16, "writable": true},
+   {"name": "status_messages", "image": 1934128, "radio": 39584000, "size": 1024, "writable": true},
+   {"name": "hot_keys", "image": 1935152, "radio": 39585024, "size": 864, "writable": true},
+   {"name": "repeater_offsets", "image": 1936016, "radio": 38543360, "size": 1008, "writable": true},
+   {"name": "five_tone_ids", "image": 1937024, "radio": 38535168, "item_size": 32, "count": 100, "enabled_by": "five_tone_bitmap", "writable": true},
+   {"name": "five_tone_decode", "image": 1940224, "radio": 38538496, "size": 512, "writable": true},
+   {"name": "signalling", "image": 1940736, "radio": 38539264, "size": 208, "writable": true},
+   {"name": "two_tone_ids", "image": 1940944, "radio": 38539520, "item_size": 16, "count": 24, "enabled_by": "two_tone_bitmap", "writable": true},
+   {"name": "two_tone_settings", "image": 1941328, "radio": 38539920, "size": 16, "writable": true},
+   {"name": "two_tone_decode", "image": 1941344, "radio": 38544384, "item_size": 32, "count": 16, "enabled_by": "two_tone_decode_bitmap", "writable": true},
+   {"name": "alarm", "image": 1941856, "radio": 38540288, "size": 32, "writable": true},
+   {"name": "alarm_call", "image": 1941888, "radio": 38540352, "size": 48, "writable": true},
+   {"name": "broadcast", "image": 1941936, "radio": 38273024, "size": 560, "writable": true},
+   {"name": "menu", "image": 1942496, "radio": 38797312, "size": 240, "writable": true},
+   {"name": "dtmf_codes", "image": 1942736, "radio": 38798592, "size": 256, "writable": true},
+   {"name": "startup", "image": 1942992, "radio": 38798848, "size": 48, "writable": true},
+   {"name": "aprs", "image": 1943040, "radio": 38801408, "size": 256, "writable": true},
+   {"name": "dmr_aprs_text", "image": 1943296, "radio": 38801664, "size": 48, "writable": true},
+   {"name": "aprs_text", "image": 1943344, "radio": 38801920, "size": 64, "writable": true},
+   {"name": "menu_2", "image": 1943408, "radio": 38802432, "size": 512, "writable": true},
+   {"name": "aprs_receive", "image": 1943920, "radio": 38803456, "size": 256, "writable": true}
   ]
  },
- "image": {
-  "size": 768576
- },
- "rx_ranges_hz": [
-  [
-   136000000,
-   174000000
-  ],
-  [
-   400000000,
-   480000000
-  ]
- ],
- "tx_ranges_hz": [
-  [
-   136000000,
-   174000000
-  ],
-  [
-   400000000,
-   480000000
-  ]
- ],
+ "image": {"size": 1944176},
+ "rx_ranges_hz": [[136000000, 174000000], [400000000, 480000000]],
+ "tx_ranges_hz": [[136000000, 174000000], [400000000, 480000000]],
  "channels": {
   "first": 1,
   "count": 4000,
   "tables": {
    "record": {
-    "offset": 0,
+    "offset": 2336,
     "stride": 64
    },
    "extension": {
-    "offset": 256000,
+    "offset": 258336,
     "stride": 64
    },
    "bitmap": {
-    "offset": 512000,
+    "offset": 0,
     "bit_stride": 1
    }
   },
@@ -171,34 +161,6 @@
      "byte": 0
     },
     "value": 0
-   }
-  ],
-  "refuse_clear_if": [
-   {
-    "references": {
-     "offset": 512544,
-     "groups": 250,
-     "group_stride": 512,
-     "count": 250,
-     "size": 2,
-     "endian": "little",
-     "free": 65535,
-     "mask": 65535
-    },
-    "reason": "it is in a zone; take it out of the zone first"
-   },
-   {
-    "references": {
-     "offset": 640608,
-     "groups": 250,
-     "group_stride": 512,
-     "count": 50,
-     "size": 2,
-     "endian": "little",
-     "free": 65535,
-     "mask": 65535
-    },
-    "reason": "it is in a scan list; take it out of the scan list first"
    }
   ],
   "freq": {
@@ -274,9 +236,14 @@
      }
     ]
    },
-   "read_only": [
-    "DMR"
-   ]
+   "needs": {
+    "DMR": [
+     "contact",
+     "radio_id",
+     "color_code",
+     "time_slot"
+    ]
+   }
   },
   "tones": {
    "scheme": "type_index",
@@ -361,6 +328,588 @@
      "value": 3
     }
    ]
+  },
+  "extra": {
+   "color_code": {"label": "DMR colour code", "kind": "number", "at": 32, "min": 0, "max": 15},
+   "time_slot": {"label": "DMR time slot", "kind": "number", "at": 33, "shift": 0, "width": 1, "min": 1, "max": 2, "add": 1},
+   "contact": {"label": "DMR transmit contact", "kind": "number", "at": 20, "size": 4, "min": 1, "max": 10000, "add": 1, "refers_to": "contacts", "refers_in": ["DMR"]},
+   "radio_id": {"label": "DMR radio ID entry", "kind": "number", "at": 24, "min": 1, "max": 250, "add": 1, "refers_to": "radio_ids", "refers_in": ["DMR"]},
+   "group_list": {"label": "DMR receive group list", "kind": "number", "at": 28, "min": 1, "max": 250, "add": 1, "special": {"none": 255}, "refers_to": "group_lists", "refers_in": ["DMR"]},
+   "scan_list": {"label": "Scan list", "kind": "number", "at": 27, "min": 1, "max": 250, "add": 1, "special": {"none": 255}, "refers_to": "scan_lists"},
+   "talkaround": {"label": "Transmit on the receive frequency", "kind": "bool", "at": 9, "shift": 7, "width": 1, "transmits_on_receive": true},
+   "call_confirm": {"label": "DMR private call confirmation", "kind": "bool", "at": 9, "shift": 6, "width": 1},
+   "optional_signal": {"label": "Optional signalling", "kind": "choice", "at": 26, "shift": 4, "width": 2, "values": ["off", "DTMF", "2-tone", "5-tone"]},
+   "sms_confirm": {"label": "DMR message confirmation", "kind": "bool", "at": 33, "shift": 1, "width": 1},
+   "simplex_tdma": {"label": "DMR simplex on two time slots", "kind": "bool", "at": 33, "shift": 2, "width": 1},
+   "adaptive_tdma": {"label": "DMR adaptive time slot", "kind": "bool", "at": 33, "shift": 4, "width": 1},
+   "receive_gps": {"label": "Receive positions", "kind": "bool", "at": 33, "shift": 5, "width": 1},
+   "lone_worker": {"label": "Lone worker alarm", "kind": "bool", "at": 33, "shift": 7, "width": 1},
+   "ptt_id": {"label": "PTT-ID", "kind": "choice", "at": 25, "shift": 0, "width": 2, "values": ["off", "start", "end", "both"]},
+   "two_tone_id": {"label": "2-tone call", "kind": "number", "at": 29, "min": 1, "max": 24, "add": 1},
+   "five_tone_id": {"label": "5-tone call", "kind": "number", "at": 30, "min": 1, "max": 100, "add": 1},
+   "dtmf_id": {"label": "DTMF memory", "kind": "number", "at": 31, "min": 1, "max": 16, "add": 1},
+   "through_mode": {"label": "DMR through mode", "kind": "bool", "at": 52, "shift": 1, "width": 1},
+   "ranging": {"label": "Ranging", "kind": "bool", "at": 52, "shift": 0, "width": 1},
+   "no_roaming": {"label": "Leave out of roaming", "kind": "bool", "at": 52, "shift": 2, "width": 1},
+   "no_data_confirm": {"label": "Do not confirm DMR data", "kind": "bool", "at": 52, "shift": 3, "width": 1},
+   "aprs_report": {"label": "Send positions", "kind": "choice", "at": 53, "values": ["off", "FM", "DMR"], "note": "With an interval set the radio transmits by itself"},
+   "aprs_ptt_fm": {"label": "FM APRS on PTT", "kind": "choice", "at": 54, "values": ["off", "start", "end"]},
+   "aprs_ptt_dmr": {"label": "DMR APRS on PTT", "kind": "bool", "at": 55},
+   "aprs_dmr_number": {"label": "DMR APRS report used", "kind": "number", "at": 56, "min": 1, "max": 8, "add": 1},
+   "aprs_fm_number": {"label": "FM APRS frequency used", "kind": "number", "at": 60, "min": 1, "max": 8, "add": 1},
+   "encryption_key": {"label": "DMR encryption key", "kind": "number", "at": 58, "min": 1, "max": 254, "special": {"none": 0}, "read_only": "encryption hides what is said, which amateur bands do not allow"},
+   "aes_key": {"label": "AES key", "kind": "number", "at": 34, "min": 1, "max": 255, "special": {"none": 0}, "read_only": "encryption hides what is said, which amateur bands do not allow"}
   }
- }
+ },
+ "lists": {
+  "contacts": {
+   "label": "DMR contact",
+   "max": 10000,
+   "tables": {"record": {"offset": 687488, "stride": 100}},
+   "used": {"bitmap": {"at": 640, "inverted": true}},
+   "order": [{"form": "kept", "at": 1687488, "size": 4, "free": 4294967295}, {"form": "keys", "at": 1727488, "size": 4, "by": "dmr_id", "flag": {"field": "call", "value": "group"}}],
+   "fields": {
+    "name": {"label": "Name", "kind": "text", "at": 1, "size": 16, "pad": 0, "charset": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~", "needed": true},
+    "call": {"label": "Call", "kind": "choice", "at": 0, "values": ["private", "group", "all"], "needed": true},
+    "dmr_id": {"label": "DMR ID or talk group", "kind": "number", "at": 35, "size": 4, "stored": "bcd", "min": 1, "max": 16777215, "needed": true},
+    "alert": {"label": "Call alert", "kind": "choice", "at": 39, "values": ["none", "ring", "online"]}
+   }
+  },
+  "group_lists": {
+   "label": "DMR receive group list",
+   "max": 250,
+   "tables": {"record": {"offset": 1807488, "stride": 288}},
+   "used": {"bitmap": {"at": 1920}},
+   "blank": {"record": {"fill": 255, "set": {"256": "0000000000000000000000000000000000000000000000000000000000000000"}}},
+   "fields": {
+    "name": {"label": "Name", "kind": "text", "at": 256, "size": 16, "pad": 0, "charset": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~", "needed": true},
+    "contacts": {"label": "Contacts, group calls", "kind": "members", "of": "contacts", "at": 0, "size": 4, "max": 64, "end": 4294967295}
+   }
+  },
+  "radio_ids": {
+   "label": "Own DMR ID",
+   "max": 250,
+   "tables": {"record": {"offset": 1879488, "stride": 32}},
+   "used": {"bitmap": {"at": 576}},
+   "fields": {
+    "name": {"label": "Name", "kind": "text", "at": 5, "size": 16, "pad": 0, "charset": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~", "needed": true},
+    "dmr_id": {"label": "DMR ID", "kind": "number", "at": 0, "size": 4, "stored": "bcd", "min": 1, "max": 16777215, "needed": true}
+   }
+  },
+  "zones": {
+   "label": "Zone",
+   "max": 250,
+   "tables": {
+    "members": {"offset": 514464, "stride": 512},
+    "names": {"offset": 642464, "stride": 32},
+    "selected_a": {"offset": 650464, "stride": 2},
+    "selected_b": {"offset": 650976, "stride": 2}
+   },
+   "used": {"bitmap": {"at": 512}},
+   "blank": {"members": {"fill": 255}},
+   "fields": {
+    "name": {"label": "Name", "kind": "text", "at": 0, "size": 16, "pad": 0, "charset": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~", "table": "names", "needed": true},
+    "channels": {"label": "Channels", "kind": "members", "of": "channels", "at": 0, "size": 2, "max": 250, "end": 65535},
+    "selected_a": {"label": "Channel on A, place in the zone", "kind": "number", "at": 0, "table": "selected_a", "size": 2, "min": 1, "max": 250, "add": 1, "within": "channels"},
+    "selected_b": {"label": "Channel on B, place in the zone", "kind": "number", "at": 0, "table": "selected_b", "size": 2, "min": 1, "max": 250, "add": 1, "within": "channels"},
+    "hidden": {"label": "Hidden", "kind": "flag", "at": 544}
+   }
+  },
+  "scan_lists": {
+   "label": "Scan list",
+   "max": 250,
+   "tables": {"record": {"offset": 651488, "stride": 144}},
+   "used": {"bitmap": {"at": 608}},
+   "blank": {"record": {"fill": 255, "set": {"0": "0000", "6": "0f0019001d001d00000000000000000000000000000000000000", "132": "000000000000000000000000"}}},
+   "fields": {
+    "name": {"label": "Name", "kind": "text", "at": 15, "size": 16, "pad": 0, "charset": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~", "needed": true},
+    "channels": {"label": "Channels", "kind": "members", "of": "channels", "at": 32, "size": 2, "max": 50, "end": 65535},
+    "priority": {"label": "Priority channels in use", "kind": "choice", "at": 1, "values": ["off", "first", "second", "both"]},
+    "priority_channel_1": {"label": "First priority channel", "kind": "number", "at": 2, "size": 2, "special": {"selected": 0, "none": 65535}, "refers_to": "channels", "min": 1, "max": 4000},
+    "priority_channel_2": {"label": "Second priority channel", "kind": "number", "at": 4, "size": 2, "special": {"selected": 0, "none": 65535}, "refers_to": "channels", "min": 1, "max": 4000},
+    "look_back_a": {"label": "Look back time A", "kind": "number", "at": 6, "size": 2, "min": 0, "max": 655350, "scale": 100, "unit": "ms"},
+    "look_back_b": {"label": "Look back time B", "kind": "number", "at": 8, "size": 2, "min": 0, "max": 655350, "scale": 100, "unit": "ms"},
+    "drop_out_delay": {"label": "Drop-out delay", "kind": "number", "at": 10, "size": 2, "min": 0, "max": 655350, "scale": 100, "unit": "ms"},
+    "dwell_time": {"label": "Dwell time", "kind": "number", "at": 12, "size": 2, "min": 0, "max": 655350, "scale": 100, "unit": "ms"}
+   }
+  },
+  "roaming_channels": {
+   "label": "Roaming channel",
+   "max": 250,
+   "tables": {"record": {"offset": 1917920, "stride": 32}},
+   "used": {"bitmap": {"at": 2224}},
+   "transmits": {"freq": "transmit_hz", "mode": "DMR"},
+   "fields": {
+    "name": {"label": "Name", "kind": "text", "at": 10, "size": 16, "pad": 0, "charset": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~", "needed": true},
+    "receive_hz": {"label": "Receive frequency", "kind": "number", "at": 0, "size": 4, "stored": "bcd", "scale": 10, "unit": "Hz", "ranges": [[136000000, 174000000], [400000000, 480000000]], "needed": true},
+    "transmit_hz": {"label": "Transmit frequency", "kind": "number", "at": 4, "size": 4, "stored": "bcd", "scale": 10, "unit": "Hz", "ranges": [[136000000, 174000000], [400000000, 480000000]], "needed": true},
+    "colour_code": {"label": "Colour code", "kind": "number", "at": 8, "min": 0, "max": 15, "special": {"any": 16}, "needed": true},
+    "time_slot": {"label": "Time slot", "kind": "number", "at": 9, "min": 1, "max": 2, "add": 1, "needed": true}
+   }
+  },
+  "roaming_zones": {
+   "label": "Roaming zone",
+   "max": 64,
+   "tables": {"record": {"offset": 1925920, "stride": 128}},
+   "used": {"bitmap": {"at": 2256}},
+   "blank": {"record": {"fill": 0, "set": {"0": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}}},
+   "fields": {
+    "name": {"label": "Name", "kind": "text", "at": 64, "size": 16, "pad": 0, "charset": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~", "needed": true},
+    "channels": {"label": "Roaming channels", "kind": "members", "of": "roaming_channels", "at": 0, "size": 1, "max": 64, "end": 255}
+   }
+  },
+  "messages": {
+   "label": "Prepared message",
+   "max": 100,
+   "tables": {"record": {"offset": 1890720, "stride": 256}},
+   "used": {"flags": {"at": 2080, "used": 0, "free": 255}},
+   "order": [{"form": "chain", "at": 1916320, "stride": 16, "next": 2, "number": 3}],
+   "note": "Numbered without gaps",
+   "fields": {
+    "text": {"label": "Text", "kind": "text", "at": 0, "size": 99, "pad": 0, "charset": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~", "needed": true}
+   }
+  },
+  "status_messages": {
+   "label": "Status message",
+   "max": 32,
+   "tables": {"record": {"offset": 1934128, "stride": 32}},
+   "used": {"bitmap": {"at": 2320}},
+   "fields": {
+    "text": {"label": "Text", "kind": "text", "at": 0, "size": 32, "pad": 0, "charset": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~", "needed": true}
+   }
+  },
+  "dtmf_contacts": {
+   "label": "DTMF contact",
+   "max": 128,
+   "tables": {"record": {"offset": 1887520, "stride": 24}},
+   "used": {"flags": {"at": 1952, "used": 0, "free": 255}},
+   "order": [{"form": "kept", "at": 1890592, "size": 1, "free": 255}],
+   "fields": {
+    "name": {"label": "Name", "kind": "text", "at": 8, "size": 15, "pad": 0, "charset": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~", "needed": true},
+    "code": {"label": "Code", "kind": "digits", "at": 0, "size": 7, "pad": 0, "digits": "0123456789ABCD*#", "packed": true, "length_at": 7, "needed": true}
+   }
+  },
+  "repeater_offsets": {
+   "label": "Automatic repeater offset",
+   "max": 250,
+   "tables": {"record": {"offset": 1936016, "stride": 4}},
+   "used": {"unless": {"table": "record", "hex": "00000000"}},
+   "fields": {
+    "offset": {"label": "Offset", "kind": "number", "at": 0, "size": 4, "min": 10, "max": 80000000, "scale": 10, "unit": "Hz", "needed": true}
+   }
+  },
+  "aprs_frequencies": {
+   "label": "FM APRS frequency",
+   "max": 8,
+   "tables": {"record": {"offset": 1943212, "stride": 4}},
+   "used": {"always": true},
+   "transmits": {"freq": "freq_hz", "mode": "FM"},
+   "fields": {
+    "freq_hz": {"label": "Frequency", "kind": "number", "at": 0, "size": 4, "stored": "bcd", "scale": 10, "unit": "Hz", "ranges": [[136000000, 174000000], [400000000, 480000000]], "special": {"off": 0}}
+   }
+  },
+  "aprs_receive_filter": {
+   "label": "FM APRS station to receive",
+   "max": 32,
+   "tables": {"record": {"offset": 1943920, "stride": 8}},
+   "used": {"always": true},
+   "fields": {
+    "on": {"label": "In use", "kind": "bool", "at": 0},
+    "call": {"label": "Call sign", "kind": "text", "at": 1, "size": 6, "pad": 0, "charset": "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"},
+    "ssid": {"label": "SSID", "kind": "number", "at": 7, "min": 0, "max": 15}
+   }
+  },
+  "dmr_aprs": {
+   "label": "DMR APRS report",
+   "max": 8,
+   "tables": {
+    "channel": {"offset": 1943104, "stride": 2},
+    "destination": {"offset": 1943120, "stride": 4},
+    "call": {"offset": 1943152, "stride": 1},
+    "slot": {"offset": 1943161, "stride": 1}
+   },
+   "used": {"always": true},
+   "fields": {
+    "channel": {"label": "Channel", "kind": "number", "at": 0, "table": "channel", "size": 2, "special": {"VFO A": 4000, "VFO B": 4001, "selected": 4002}, "refers_to": "channels", "add": 1, "min": 1, "max": 4000},
+    "dmr_id": {"label": "Destination DMR ID", "kind": "number", "at": 0, "table": "destination", "size": 4, "stored": "bcd", "min": 1, "max": 16777215, "special": {"none": 0}},
+    "call": {"label": "Call", "kind": "choice", "at": 0, "table": "call", "values": ["private", "group", "all"]},
+    "time_slot": {"label": "Time slot", "kind": "choice", "at": 0, "table": "slot", "values": ["channel's", "1", "2"]}
+   }
+  },
+  "hot_keys": {
+   "label": "Hot key",
+   "max": 18,
+   "tables": {"record": {"offset": 1935152, "stride": 48}},
+   "used": {"always": true},
+   "fields": {
+    "action": {"label": "Action", "kind": "choice", "at": 0, "values": ["call", "menu"]},
+    "menu": {"label": "Menu", "kind": "choice", "at": 1, "values": {"messages": 1, "new message": 2, "prepared messages": 3, "inbox": 4, "outbox": 5, "contacts": 6, "manual dial": 7, "call log": 8}},
+    "mode": {"label": "Call by", "kind": "choice", "at": 2, "values": ["FM", "DMR"]},
+    "call": {"label": "DMR call", "kind": "choice", "at": 3, "values": {"group": 0, "private": 1, "all": 2, "prepared message": 3, "call tip": 4, "status message": 5, "off": 255}},
+    "contact": {"label": "DMR contact", "kind": "number", "at": 4, "size": 4, "refers_to": "contacts", "add": 1, "min": 1, "max": 10000, "special": {"none": 4294967295}}
+   }
+  },
+  "quick_calls": {
+   "label": "FM quick call",
+   "max": 4,
+   "tables": {"record": {"offset": 1934112, "stride": 2}},
+   "used": {"always": true},
+   "fields": {
+    "kind": {"label": "Signalling", "kind": "choice", "at": 0, "values": ["none", "DTMF", "2-tone", "5-tone"]},
+    "calls": {"label": "Number of the contact or code", "kind": "number", "at": 1, "min": 1, "max": 128, "add": 1, "special": {"none": 255}}
+   }
+  },
+  "broadcast_channels": {
+   "label": "FM broadcast channel",
+   "max": 100,
+   "tables": {"record": {"offset": 1941936, "stride": 4}},
+   "used": {"bitmap": {"at": 1942464}},
+   "fields": {
+    "freq_hz": {"label": "Frequency", "kind": "number", "at": 0, "size": 4, "stored": "bcd", "scale": 100, "unit": "Hz", "min": 76000000, "max": 108000000, "needed": true}
+   }
+  },
+  "two_tone_ids": {
+   "label": "2-tone call",
+   "max": 24,
+   "tables": {"record": {"offset": 1940944, "stride": 16}},
+   "used": {"bitmap": {"at": 2288}},
+   "fields": {
+    "name": {"label": "Name", "kind": "text", "at": 8, "size": 7, "pad": 0, "charset": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~", "needed": true},
+    "tone_1": {"label": "First tone", "kind": "number", "at": 0, "size": 2, "min": 1, "max": 65535, "unit": "0.1 Hz", "needed": true},
+    "tone_2": {"label": "Second tone", "kind": "number", "at": 2, "size": 2, "min": 1, "max": 65535, "unit": "0.1 Hz", "needed": true}
+   }
+  },
+  "two_tone_decode": {
+   "label": "2-tone call to answer",
+   "max": 16,
+   "tables": {"record": {"offset": 1941344, "stride": 32}},
+   "used": {"bitmap": {"at": 2304}},
+   "fields": {
+    "name": {"label": "Name", "kind": "text", "at": 5, "size": 7, "pad": 0, "charset": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~", "needed": true},
+    "tone_1": {"label": "First tone", "kind": "number", "at": 0, "size": 2, "min": 1, "max": 65535, "unit": "0.1 Hz", "needed": true},
+    "tone_2": {"label": "Second tone", "kind": "number", "at": 2, "size": 2, "min": 1, "max": 65535, "unit": "0.1 Hz", "needed": true},
+    "response": {"label": "Response", "kind": "choice", "at": 4, "values": ["none", "tone", "tone and answer"]}
+   }
+  },
+  "five_tone_ids": {
+   "label": "5-tone call",
+   "max": 100,
+   "tables": {"record": {"offset": 1937024, "stride": 32}},
+   "used": {"bitmap": {"at": 2272}},
+   "fields": {
+    "name": {"label": "Name", "kind": "text", "at": 24, "size": 7, "pad": 0, "charset": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~", "needed": true},
+    "standard": {"label": "Standard", "kind": "choice", "at": 1, "values": ["ZVEI1", "ZVEI2", "ZVEI3", "PZVEI", "DZVEI", "PDZVEI", "CCIR1", "CCIR2", "PCCIR", "EEA", "EuroSignal", "NATEL", "MODAT", "CCITT", "EIA"], "needed": true},
+    "tone_time": {"label": "Tone time", "kind": "number", "at": 3, "min": 1, "max": 255, "unit": "ms", "needed": true},
+    "code": {"label": "Code", "kind": "digits", "at": 4, "size": 20, "pad": 0, "digits": "0123456789ABCDEF", "packed": true, "length_at": 2, "needed": true}
+   }
+  },
+  "five_tone_decode": {
+   "label": "5-tone call to answer",
+   "max": 16,
+   "tables": {"record": {"offset": 1940224, "stride": 32}},
+   "used": {"always": true},
+   "fields": {
+    "name": {"label": "Name", "kind": "text", "at": 15, "size": 7, "pad": 0, "charset": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"},
+    "function": {"label": "Function", "kind": "choice", "at": 0, "values": ["open squelch", "call all", "emergency alarm", "remote kill", "remote stun", "remote wake-up", "group call"]},
+    "response": {"label": "Response", "kind": "choice", "at": 1, "values": ["none", "tone", "tone and answer"]},
+    "code": {"label": "Code", "kind": "digits", "at": 3, "size": 12, "pad": 0, "digits": "0123456789ABCDEF", "packed": true, "length_at": 2}
+   }
+  }
+ },
+ "settings": {
+  "beep": {"label": "Key tone", "group": "tones", "kind": "bool", "at": 1942496},
+  "display_mode": {"label": "Display", "group": "display", "kind": "choice", "at": 1942497, "values": ["channel", "frequency"]},
+  "key_auto_lock": {"label": "Automatic key lock", "group": "keys", "kind": "bool", "at": 1942498},
+  "auto_power_off": {"label": "Automatic power off", "group": "menu", "kind": "choice", "at": 1942499, "values": ["off", "10 min", "30 min", "60 min", "120 min"]},
+  "transmit_timeout": {"label": "Transmit time limit", "group": "menu", "kind": "number", "at": 1942500, "min": 30, "max": 240, "scale": 30, "unit": "s", "special": {"off": 0}},
+  "language": {"label": "Language", "group": "menu", "kind": "choice", "at": 1942501, "values": ["English", "German"]},
+  "vfo_step": {"label": "VFO frequency step", "group": "vfo", "kind": "choice", "at": 1942504, "values": ["2.5 kHz", "5 kHz", "6.25 kHz", "8.33 kHz", "10 kHz", "12.5 kHz", "20 kHz", "25 kHz"]},
+  "power_on_display": {"label": "Power-on display", "group": "startup", "kind": "choice", "at": 1942502, "values": ["default", "message", "picture"]},
+  "power_on_password": {"label": "Ask for the power-on password", "group": "startup", "kind": "bool", "at": 1942503, "note": "Set power_on_password_digits first; without them the radio cannot be used"},
+  "squelch_a": {"label": "Squelch level A", "group": "menu", "kind": "number", "at": 1942505, "min": 0, "max": 5},
+  "squelch_b": {"label": "Squelch level B", "group": "menu", "kind": "number", "at": 1942506, "min": 0, "max": 5},
+  "battery_saver": {"label": "Battery saver", "group": "menu", "kind": "choice", "at": 1942507, "values": ["off", "1:1", "2:1"]},
+  "vox": {"label": "Voice-operated transmit (VOX) level", "group": "menu", "kind": "number", "at": 1942508, "min": 1, "max": 3, "special": {"off": 0}},
+  "vox_delay": {"label": "VOX delay, stored value", "group": "menu", "kind": "number", "at": 1942509, "min": 0, "max": 255, "read_only": "its unit is not certain, so the stored value is shown; compare it with the radio's menu first"},
+  "scan_resume": {"label": "VFO scan resume", "group": "scan", "kind": "choice", "at": 1942510, "values": ["time", "carrier", "stop"]},
+  "microphone_gain": {"label": "Microphone gain, DMR", "group": "audio", "kind": "number", "at": 1942511, "min": 1, "max": 5, "add": 1},
+  "key_{n}_short": {"label": "Key {n}, short press", "group": "keys", "kind": "choice", "at": 1942512, "items": ["PF1", "PF2", "PF3", "P1", "P2"], "stride": 1, "values": {"off": 0, "voltage": 1, "power": 2, "repeater": 3, "reverse": 4, "encryption": 5, "call": 6, "VOX": 7, "VFO/channel": 8, "sub PTT": 9, "scan": 10, "FM broadcast": 11, "alarm": 12, "record switch": 13, "record": 14, "messages": 15, "dial": 16, "GPS information": 17, "monitor": 18, "A/B": 19, "hot key 1": 20, "hot key 2": 21, "hot key 3": 22, "hot key 4": 23, "hot key 5": 24, "hot key 6": 25, "work alone": 26, "skip channel": 27, "DMR monitor": 28, "sub channel": 29, "priority zone": 30, "VFO scan": 31, "microphone sound": 32, "last call reply": 33, "channel type": 34, "ranging": 35, "roaming": 36, "channel ranging": 37, "maximum volume": 38, "time slot": 39, "APRS type": 40, "zone": 41, "roaming set": 42, "APRS set": 43, "mute": 44, "CTCSS/DCS set": 45, "tone burst": 46, "Bluetooth": 47, "GPS": 48, "channel name": 49, "tone scan": 50, "APRS send": 51, "APRS information": 52, "GPS roaming": 53, "dim": 54, "squelch": 56}},
+  "key_{n}_long": {"label": "Key {n}, long press", "group": "keys", "kind": "choice", "at": 1942561, "items": ["PF1", "PF2", "PF3", "P1", "P2"], "stride": 1, "values": {"off": 0, "voltage": 1, "power": 2, "repeater": 3, "reverse": 4, "encryption": 5, "call": 6, "VOX": 7, "VFO/channel": 8, "sub PTT": 9, "scan": 10, "FM broadcast": 11, "alarm": 12, "record switch": 13, "record": 14, "messages": 15, "dial": 16, "GPS information": 17, "monitor": 18, "A/B": 19, "hot key 1": 20, "hot key 2": 21, "hot key 3": 22, "hot key 4": 23, "hot key 5": 24, "hot key 6": 25, "work alone": 26, "skip channel": 27, "DMR monitor": 28, "sub channel": 29, "priority zone": 30, "VFO scan": 31, "microphone sound": 32, "last call reply": 33, "channel type": 34, "ranging": 35, "roaming": 36, "channel ranging": 37, "maximum volume": 38, "time slot": 39, "APRS type": 40, "zone": 41, "roaming set": 42, "APRS set": 43, "mute": 44, "CTCSS/DCS set": 45, "tone burst": 46, "Bluetooth": 47, "GPS": 48, "channel name": 49, "tone scan": 50, "APRS send": 51, "APRS information": 52, "GPS roaming": 53, "dim": 54, "squelch": 56}},
+  "work_mode_a": {"label": "A works from", "group": "vfo", "kind": "choice", "at": 1942517, "values": ["channel", "VFO"]},
+  "work_mode_b": {"label": "B works from", "group": "vfo", "kind": "choice", "at": 1942518, "values": ["channel", "VFO"]},
+  "tail_elimination": {"label": "Squelch tail elimination", "group": "menu", "kind": "choice", "at": 1942519, "values": ["off", "silent", "120 degrees", "180 degrees", "240 degrees"]},
+  "tail_elimination_tone": {"label": "Squelch tail elimination without a tone", "group": "menu", "kind": "choice", "at": 1942520, "values": ["off", "55.2 Hz", "259.2 Hz"]},
+  "group_hang_time": {"label": "Group call hang time, stored value", "group": "dmr", "kind": "number", "at": 1942521, "min": 0, "max": 255, "read_only": "its unit is not certain, so the stored value is shown; compare it with the radio's menu first"},
+  "private_hang_time": {"label": "Private call hang time, stored value", "group": "dmr", "kind": "number", "at": 1942522, "min": 0, "max": 255, "read_only": "its unit is not certain, so the stored value is shown; compare it with the radio's menu first"},
+  "prewave_time": {"label": "DMR pre-wave time", "group": "dmr", "kind": "number", "at": 1942523, "min": 0, "max": 1000, "scale": 20, "unit": "ms"},
+  "wake_head_time": {"label": "DMR wake-up head time", "group": "dmr", "kind": "number", "at": 1942524, "min": 0, "max": 1000, "scale": 20, "unit": "ms"},
+  "broadcast_vfo": {"label": "FM broadcast by frequency instead of channel", "group": "broadcast", "kind": "bool", "at": 1942526},
+  "zone_a": {"label": "Zone of A", "group": "vfo", "kind": "number", "at": 1942527, "refers_to": "zones", "add": 1, "min": 1, "max": 250},
+  "zone_b": {"label": "Zone of B", "group": "vfo", "kind": "number", "at": 1942528, "refers_to": "zones", "add": 1, "min": 1, "max": 250},
+  "recording": {"label": "Recording", "group": "menu", "kind": "bool", "at": 1942530},
+  "dtmf_tone_time": {"label": "DTMF tone length", "group": "dtmf", "kind": "choice", "at": 1942531, "values": ["50 ms", "100 ms", "200 ms", "300 ms", "500 ms"]},
+  "man_down": {"label": "Man down alarm", "group": "alarm", "kind": "bool", "at": 1942532},
+  "display_brightness": {"label": "Display brightness", "group": "display", "kind": "number", "at": 1942534, "min": 1, "max": 5, "add": 1},
+  "backlight": {"label": "Backlight time", "group": "display", "kind": "choice", "at": 1942535, "values": ["always", "5 s", "10 s", "15 s", "20 s", "25 s", "30 s", "1 min"]},
+  "gps": {"label": "GPS", "group": "gps", "kind": "bool", "at": 1942536},
+  "message_alert": {"label": "Message alert", "group": "tones", "kind": "bool", "at": 1942537},
+  "broadcast_monitor": {"label": "Listen to radio traffic during FM broadcast", "group": "broadcast", "kind": "bool", "at": 1942539},
+  "active_display": {"label": "Main side", "group": "vfo", "kind": "choice", "at": 1942540, "values": ["A", "B"]},
+  "dual_watch": {"label": "Sub channel (second side) on", "group": "vfo", "kind": "bool", "at": 1942541},
+  "tone_burst": {"label": "Tone burst", "group": "menu", "kind": "choice", "at": 1942542, "values": ["1000 Hz", "1450 Hz", "1750 Hz", "2100 Hz"]},
+  "call_alert": {"label": "Call alert", "group": "tones", "kind": "bool", "at": 1942543},
+  "talk_permit_tone": {"label": "Talk permit tone", "group": "tones", "kind": "choice", "at": 1942545, "values": ["off", "DMR", "FM", "both"]},
+  "call_reset_tone": {"label": "DMR call reset tone", "group": "tones", "kind": "bool", "at": 1942546},
+  "vox_source": {"label": "VOX microphone", "group": "audio", "kind": "choice", "at": 1942547, "values": ["internal", "external", "both"]},
+  "pro_mode": {"label": "Professional mode", "group": "menu", "kind": "bool", "at": 1942548},
+  "idle_tone": {"label": "DMR idle channel tone", "group": "tones", "kind": "choice", "at": 1942550, "values": ["off", "1", "2", "3"]},
+  "menu_time": {"label": "Menu time limit", "group": "display", "kind": "number", "at": 1942551, "min": 5, "max": 60, "scale": 5, "add": 5, "unit": "s"},
+  "filter_own_id": {"label": "Ignore calls with the radio's own ID", "group": "dmr", "kind": "bool", "at": 1942552},
+  "power_on_tone": {"label": "Power-on tone", "group": "tones", "kind": "bool", "at": 1942553},
+  "call_end_prompt": {"label": "Call end prompt", "group": "tones", "kind": "bool", "at": 1942554},
+  "speaker_volume_limit": {"label": "Highest speaker volume", "group": "audio", "kind": "number", "at": 1942555, "min": 1, "max": 8, "special": {"indoors": 0}},
+  "remote_stun_kill": {"label": "Obey remote stun and kill", "group": "dmr", "kind": "bool", "at": 1942556, "note": "When on, another radio can disable this one"},
+  "remote_monitor": {"label": "Obey remote monitor", "group": "dmr", "kind": "bool", "at": 1942558, "note": "When on, another radio can make this one transmit its microphone"},
+  "receive_positions": {"label": "Receive positions", "group": "gps", "kind": "bool", "at": 1942559},
+  "long_press_time": {"label": "Long press", "group": "keys", "kind": "number", "at": 1942566, "min": 1, "max": 5, "add": 1, "unit": "s"},
+  "volume_prompt": {"label": "Volume change prompt", "group": "tones", "kind": "bool", "at": 1942567},
+  "auto_repeater_a": {"label": "Automatic repeater shift, A", "group": "auto_repeater", "kind": "choice", "at": 1942568, "values": ["off", "+", "-"], "note": "The radio then transmits beside the VFO's frequency; that is not in the licence check"},
+  "auto_repeater_b": {"label": "Automatic repeater shift, B", "group": "auto_repeater", "kind": "choice", "at": 1942708, "values": ["off", "+", "-"], "note": "The radio then transmits beside the VFO's frequency; that is not in the licence check"},
+  "monitor_slot": {"label": "DMR monitor", "group": "dmr", "kind": "choice", "at": 1942569, "values": ["off", "one slot", "both slots"]},
+  "monitor_colour_code": {"label": "DMR monitor: match the colour code", "group": "dmr", "kind": "bool", "at": 1942570},
+  "monitor_id": {"label": "DMR monitor: match the ID", "group": "dmr", "kind": "bool", "at": 1942571},
+  "monitor_hold_slot": {"label": "DMR monitor: hold the slot", "group": "dmr", "kind": "bool", "at": 1942572},
+  "last_caller": {"label": "Last caller on the display", "group": "display", "kind": "choice", "at": 1942573, "values": ["off", "ID", "call sign", "both"]},
+  "man_down_delay": {"label": "Man down delay", "group": "alarm", "kind": "number", "at": 1942575, "min": 0, "max": 255, "unit": "s"},
+  "call_hold": {"label": "FM call hold", "group": "menu", "kind": "number", "at": 1942576, "min": 0, "max": 30, "unit": "s"},
+  "clock": {"label": "Clock on the display", "group": "display", "kind": "bool", "at": 1942577},
+  "headphone_volume_limit": {"label": "Highest headphone volume", "group": "audio", "kind": "number", "at": 1942578, "min": 1, "max": 8, "special": {"indoors": 0}},
+  "gps_message": {"label": "Send the GPS message", "group": "gps", "kind": "bool", "at": 1942579},
+  "enhanced_audio": {"label": "Enhanced audio", "group": "audio", "kind": "bool", "at": 1942583},
+  "scan_uhf_low": {"label": "VFO scan UHF low", "group": "scan", "kind": "number", "at": 1942584, "ranges": [[136000000, 174000000], [400000000, 480000000]], "size": 4, "scale": 10, "unit": "Hz"},
+  "scan_uhf_high": {"label": "VFO scan UHF high", "group": "scan", "kind": "number", "at": 1942588, "ranges": [[136000000, 174000000], [400000000, 480000000]], "size": 4, "scale": 10, "unit": "Hz"},
+  "scan_vhf_low": {"label": "VFO scan VHF low", "group": "scan", "kind": "number", "at": 1942592, "ranges": [[136000000, 174000000], [400000000, 480000000]], "size": 4, "scale": 10, "unit": "Hz"},
+  "scan_vhf_high": {"label": "VFO scan VHF high", "group": "scan", "kind": "number", "at": 1942596, "ranges": [[136000000, 174000000], [400000000, 480000000]], "size": 4, "scale": 10, "unit": "Hz"},
+  "auto_repeater_uhf_offset": {"label": "Automatic repeater offset, UHF", "group": "auto_repeater", "kind": "number", "at": 1942600, "refers_to": "repeater_offsets", "add": 1, "min": 1, "max": 250, "special": {"none": 255}},
+  "auto_repeater_vhf_offset": {"label": "Automatic repeater offset, VHF", "group": "auto_repeater", "kind": "number", "at": 1942601, "refers_to": "repeater_offsets", "add": 1, "min": 1, "max": 250, "special": {"none": 255}},
+  "auto_repeater_uhf_2_offset": {"label": "Automatic repeater offset, UHF range 2", "group": "auto_repeater", "kind": "number", "at": 1943442, "refers_to": "repeater_offsets", "add": 1, "min": 1, "max": 250, "special": {"none": 255}},
+  "auto_repeater_vhf_2_offset": {"label": "Automatic repeater offset, VHF range 2", "group": "auto_repeater", "kind": "number", "at": 1943443, "refers_to": "repeater_offsets", "add": 1, "min": 1, "max": 250, "special": {"none": 255}},
+  "auto_repeater_vhf_low": {"label": "Automatic repeater VHF low", "group": "auto_repeater", "kind": "number", "at": 1942692, "ranges": [[136000000, 174000000], [400000000, 480000000]], "size": 4, "scale": 10, "unit": "Hz"},
+  "auto_repeater_vhf_high": {"label": "Automatic repeater VHF high", "group": "auto_repeater", "kind": "number", "at": 1942696, "ranges": [[136000000, 174000000], [400000000, 480000000]], "size": 4, "scale": 10, "unit": "Hz"},
+  "auto_repeater_uhf_low": {"label": "Automatic repeater UHF low", "group": "auto_repeater", "kind": "number", "at": 1942700, "ranges": [[136000000, 174000000], [400000000, 480000000]], "size": 4, "scale": 10, "unit": "Hz"},
+  "auto_repeater_uhf_high": {"label": "Automatic repeater UHF high", "group": "auto_repeater", "kind": "number", "at": 1942704, "ranges": [[136000000, 174000000], [400000000, 480000000]], "size": 4, "scale": 10, "unit": "Hz"},
+  "auto_repeater_vhf_2_low": {"label": "Automatic repeater VHF 2 low", "group": "auto_repeater", "kind": "number", "at": 1943444, "ranges": [[136000000, 174000000], [400000000, 480000000]], "size": 4, "scale": 10, "unit": "Hz"},
+  "auto_repeater_vhf_2_high": {"label": "Automatic repeater VHF 2 high", "group": "auto_repeater", "kind": "number", "at": 1943448, "ranges": [[136000000, 174000000], [400000000, 480000000]], "size": 4, "scale": 10, "unit": "Hz"},
+  "auto_repeater_uhf_2_low": {"label": "Automatic repeater UHF 2 low", "group": "auto_repeater", "kind": "number", "at": 1943452, "ranges": [[136000000, 174000000], [400000000, 480000000]], "size": 4, "scale": 10, "unit": "Hz"},
+  "auto_repeater_uhf_2_high": {"label": "Automatic repeater UHF 2 high", "group": "auto_repeater", "kind": "number", "at": 1943456, "ranges": [[136000000, 174000000], [400000000, 480000000]], "size": 4, "scale": 10, "unit": "Hz"},
+  "keep_call_channel": {"label": "Answer calls on the sub channel", "group": "menu", "kind": "bool", "at": 1942606},
+  "priority_zone_a": {"label": "Priority zone of A", "group": "vfo", "kind": "number", "at": 1942607, "refers_to": "zones", "add": 1, "min": 1, "max": 250, "special": {"none": 255}},
+  "priority_zone_b": {"label": "Priority zone of B", "group": "vfo", "kind": "number", "at": 1942608, "refers_to": "zones", "add": 1, "min": 1, "max": 250, "special": {"none": 255}},
+  "call_tone_{n}": {"label": "Call tone, tone {n}", "group": "tones", "kind": "number", "at": 1942610, "size": 2, "count": 5, "stride": 2, "min": 1, "max": 65535, "unit": "Hz", "special": {"off": 0}},
+  "call_time_{n}": {"label": "Call tone, time {n}", "group": "tones", "kind": "number", "at": 1942620, "size": 2, "count": 5, "stride": 2, "min": 0, "max": 65535, "scale": 1, "unit": "ms"},
+  "idle_tone_{n}": {"label": "Idle channel tone, tone {n}", "group": "tones", "kind": "number", "at": 1942630, "size": 2, "count": 5, "stride": 2, "min": 1, "max": 65535, "unit": "Hz", "special": {"off": 0}},
+  "idle_time_{n}": {"label": "Idle channel tone, time {n}", "group": "tones", "kind": "number", "at": 1942640, "size": 2, "count": 5, "stride": 2, "min": 0, "max": 65535, "scale": 1, "unit": "ms"},
+  "reset_tone_{n}": {"label": "Call reset tone, tone {n}", "group": "tones", "kind": "number", "at": 1942650, "size": 2, "count": 5, "stride": 2, "min": 1, "max": 65535, "unit": "Hz", "special": {"off": 0}},
+  "reset_time_{n}": {"label": "Call reset tone, time {n}", "group": "tones", "kind": "number", "at": 1942660, "size": 2, "count": 5, "stride": 2, "min": 0, "max": 65535, "scale": 1, "unit": "ms"},
+  "record_delay": {"label": "Recording delay", "group": "menu", "kind": "number", "at": 1942670, "min": 0, "max": 51000, "scale": 200, "unit": "ms"},
+  "call_display": {"label": "Caller shown by", "group": "display", "kind": "choice", "at": 1942671, "values": ["off", "call sign", "name"]},
+  "bluetooth": {"label": "Bluetooth", "group": "bluetooth", "kind": "bool", "at": 1942673},
+  "bluetooth_internal_microphone": {"label": "Internal microphone beside Bluetooth", "group": "bluetooth", "kind": "bool", "at": 1942674},
+  "bluetooth_internal_speaker": {"label": "Internal speaker beside Bluetooth", "group": "bluetooth", "kind": "bool", "at": 1942675},
+  "plug_in_tone": {"label": "Accessory tone while recording", "group": "bluetooth", "kind": "bool", "at": 1942676},
+  "ranging_interval": {"label": "GPS ranging interval", "group": "gps", "kind": "number", "at": 1942677, "min": 5, "max": 255, "unit": "s"},
+  "bluetooth_microphone_gain": {"label": "Bluetooth microphone gain", "group": "bluetooth", "kind": "number", "at": 1942678, "min": 1, "max": 5, "add": 1},
+  "bluetooth_speaker_gain": {"label": "Bluetooth speaker gain", "group": "bluetooth", "kind": "number", "at": 1942679, "min": 1, "max": 5, "add": 1},
+  "channel_number": {"label": "Channel number shown", "group": "display", "kind": "choice", "at": 1942680, "values": ["memory number", "place in the zone"]},
+  "show_contact": {"label": "Contact on the display", "group": "display", "kind": "bool", "at": 1942681},
+  "beep_level": {"label": "Key tone level", "group": "tones", "kind": "number", "at": 1942683, "min": 1, "max": 15, "special": {"adjustable": 0}},
+  "caller_colour": {"label": "Call sign colour", "group": "display", "kind": "choice", "at": 1942684, "values": ["orange", "red", "yellow", "green", "turquoise", "blue", "white"]},
+  "gps_units": {"label": "GPS units", "group": "gps", "kind": "choice", "at": 1942685, "values": ["metric", "imperial"]},
+  "lock_knob": {"label": "Lock the knob", "group": "keys", "kind": "bool", "at": 1942686, "shift": 0, "width": 1},
+  "lock_keypad": {"label": "Lock the keypad", "group": "keys", "kind": "bool", "at": 1942686, "shift": 1, "width": 1},
+  "lock_side_keys": {"label": "Lock the side keys", "group": "keys", "kind": "bool", "at": 1942686, "shift": 3, "width": 1},
+  "lock_forced": {"label": "Forced key lock", "group": "keys", "kind": "bool", "at": 1942686, "shift": 4, "width": 1},
+  "standby_text_colour": {"label": "Standby text colour", "group": "display", "kind": "choice", "at": 1942688, "values": ["white", "black", "orange", "red", "yellow", "green", "turquoise", "blue"]},
+  "standby_picture": {"label": "Standby picture", "group": "display", "kind": "choice", "at": 1942689, "values": ["default", "custom 1", "custom 2"]},
+  "show_last_call": {"label": "Last call shown at power-on", "group": "display", "kind": "bool", "at": 1942690},
+  "message_format": {"label": "DMR message format", "group": "dmr", "kind": "choice", "at": 1942691, "values": ["Motorola", "Hytera", "DMR standard"]},
+  "fm_send_id": {"label": "Send ID and contact on FM", "group": "dmr", "kind": "bool", "at": 1942709},
+  "startup_channels": {"label": "Start on the channels below", "group": "startup", "kind": "bool", "at": 1942711},
+  "startup_zone_a": {"label": "Power-on zone of A", "group": "startup", "kind": "number", "at": 1942712, "refers_to": "zones", "add": 1, "min": 1, "max": 250},
+  "startup_zone_b": {"label": "Power-on zone of B", "group": "startup", "kind": "number", "at": 1942713, "refers_to": "zones", "add": 1, "min": 1, "max": 250},
+  "startup_channel_a": {"label": "Power-on channel of A, place in its zone", "group": "startup", "kind": "number", "at": 1942714, "min": 1, "max": 250, "add": 1, "special": {"VFO": 255}},
+  "startup_channel_b": {"label": "Power-on channel of B, place in its zone", "group": "startup", "kind": "number", "at": 1942715, "min": 1, "max": 250, "add": 1, "special": {"VFO": 255}},
+  "roaming_zone": {"label": "Roaming zone", "group": "roaming", "kind": "number", "at": 1942716, "refers_to": "roaming_zones", "add": 1, "min": 1, "max": 64},
+  "roaming": {"label": "Roaming", "group": "roaming", "kind": "bool", "at": 1942727},
+  "gps_roaming": {"label": "GPS roaming", "group": "roaming", "kind": "bool", "at": 1943476},
+  "repeater_check": {"label": "Repeater range check", "group": "roaming", "kind": "bool", "at": 1942717},
+  "roaming_start": {"label": "Roaming starts", "group": "roaming", "kind": "choice", "at": 1942720, "values": ["on time", "out of range"]},
+  "repeater_check_alert": {"label": "Out of range alert", "group": "roaming", "kind": "choice", "at": 1942725, "values": ["off", "bell", "voice"]},
+  "repeater_check_alerts": {"label": "Out of range alerts", "group": "roaming", "kind": "number", "at": 1942730, "min": 1, "max": 10, "add": 1},
+  "transmit_backlight": {"label": "Backlight during transmit", "group": "display", "kind": "number", "at": 1942721, "min": 1, "max": 30, "unit": "s", "special": {"off": 0}},
+  "receive_backlight": {"label": "Backlight during receive", "group": "display", "kind": "number", "at": 1942726, "min": 1, "max": 30, "unit": "s", "special": {"always": 0}},
+  "display_separator": {"label": "Line between A and B", "group": "display", "kind": "bool", "at": 1942722},
+  "keep_last_caller": {"label": "Keep the last caller on channel change", "group": "display", "kind": "bool", "at": 1942723},
+  "channel_colour_a": {"label": "Channel name colour of A", "group": "display", "kind": "choice", "at": 1942724, "values": ["orange", "red", "yellow", "green", "turquoise", "blue", "white"]},
+  "channel_colour_b": {"label": "Channel name colour of B", "group": "display", "kind": "choice", "at": 1943465, "values": ["orange", "red", "yellow", "green", "turquoise", "blue", "white"]},
+  "zone_colour_a": {"label": "Zone name colour of A", "group": "display", "kind": "choice", "at": 1943469, "values": ["orange", "red", "yellow", "green", "turquoise", "blue", "white"]},
+  "zone_colour_b": {"label": "Zone name colour of B", "group": "display", "kind": "choice", "at": 1943470, "values": ["orange", "red", "yellow", "green", "turquoise", "blue", "white"]},
+  "mute_delay": {"label": "Mute time", "group": "menu", "kind": "number", "at": 1942729, "min": 1, "max": 256, "add": 1, "unit": "min"},
+  "startup_gps_check": {"label": "GPS check at power-on", "group": "startup", "kind": "bool", "at": 1942731},
+  "startup_reset": {"label": "Reset keys at power-on", "group": "startup", "kind": "bool", "at": 1942732},
+  "bluetooth_hold": {"label": "Bluetooth hold time", "group": "bluetooth", "kind": "number", "at": 1942733, "min": 1, "max": 120, "unit": "s", "special": {"off": 0, "no limit": 121}},
+  "bluetooth_receive_delay": {"label": "Bluetooth receive delay", "group": "bluetooth", "kind": "choice", "at": 1942734, "values": ["30 ms", "1 s", "1.5 s", "2 s", "2.5 s", "3 s", "3.5 s", "4 s", "4.5 s", "5 s", "5.5 s"]},
+  "talker_alias": {"label": "Send the talker alias", "group": "dmr", "kind": "bool", "at": 1943408},
+  "talker_alias_display": {"label": "Talker alias shown", "group": "dmr", "kind": "choice", "at": 1943438, "values": ["off", "contacts first", "received first"]},
+  "bluetooth_ptt_latch": {"label": "Bluetooth PTT latches", "group": "bluetooth", "kind": "bool", "at": 1943440},
+  "bluetooth_ptt_sleep": {"label": "Bluetooth PTT sleep time", "group": "bluetooth", "kind": "number", "at": 1943460, "min": 1, "max": 4, "unit": "min", "special": {"off": 0}},
+  "gps_system": {"label": "Satellite system", "group": "gps", "kind": "choice", "at": 1943461, "values": ["GPS", "Beidou", "GPS and Beidou", "GLONASS", "GPS and GLONASS", "Beidou and GLONASS", "all"]},
+  "tail_elimination_time": {"label": "Squelch tail elimination time, stored value", "group": "menu", "kind": "number", "at": 1943462, "min": 0, "max": 255, "read_only": "its unit is not certain, so the stored value is shown; compare it with the radio's menu first"},
+  "dial_group_hang_time": {"label": "Group call hang time after manual dial, stored value", "group": "dmr", "kind": "number", "at": 1943463, "min": 0, "max": 255, "read_only": "its unit is not certain, so the stored value is shown; compare it with the radio's menu first"},
+  "dial_private_hang_time": {"label": "Private call hang time after manual dial, stored value", "group": "dmr", "kind": "number", "at": 1943464, "min": 0, "max": 255, "read_only": "its unit is not certain, so the stored value is shown; compare it with the radio's menu first"},
+  "encryption_type": {"label": "DMR encryption type", "group": "dmr", "kind": "choice", "at": 1943466, "values": ["AES", "DMR standard"], "read_only": "encryption hides what is said, which amateur bands do not allow"},
+  "timeout_warning": {"label": "Warn before the transmit time limit", "group": "menu", "kind": "bool", "at": 1943467},
+  "transmit_power_control": {"label": "Automatic transmit power", "group": "menu", "kind": "bool", "at": 1943468},
+  "show_channel_type": {"label": "Channel type on the display", "group": "display", "kind": "bool", "at": 1943472, "shift": 0, "width": 1},
+  "show_time_slot": {"label": "Time slot on the display", "group": "display", "kind": "bool", "at": 1943472, "shift": 1, "width": 1},
+  "show_colour_code": {"label": "Colour code on the display", "group": "display", "kind": "bool", "at": 1943472, "shift": 2, "width": 1},
+  "fm_idle_tone": {"label": "FM idle channel tone", "group": "tones", "kind": "bool", "at": 1943473},
+  "date_format": {"label": "Date format", "group": "display", "kind": "choice", "at": 1943474, "values": ["yyyy/mm/dd", "dd/mm/yyyy"]},
+  "fm_microphone_gain": {"label": "Microphone gain, FM", "group": "audio", "kind": "number", "at": 1943475, "min": 1, "max": 5, "add": 1},
+  "call_end_tone_{n}": {"label": "Call end tone, tone {n}", "group": "tones", "kind": "number", "at": 1943478, "size": 2, "count": 5, "stride": 2, "min": 1, "max": 65535, "unit": "Hz", "special": {"off": 0}},
+  "call_end_time_{n}": {"label": "Call end tone, time {n}", "group": "tones", "kind": "number", "at": 1943488, "size": 2, "count": 5, "stride": 2, "min": 0, "max": 655350, "scale": 10, "unit": "ms"},
+  "all_call_tone_{n}": {"label": "All call tone, tone {n}", "group": "tones", "kind": "number", "at": 1943498, "size": 2, "count": 5, "stride": 2, "min": 1, "max": 65535, "unit": "Hz", "special": {"off": 0}},
+  "all_call_time_{n}": {"label": "All call tone, time {n}", "group": "tones", "kind": "number", "at": 1943508, "size": 2, "count": 5, "stride": 2, "min": 0, "max": 655350, "scale": 10, "unit": "ms"},
+  "power_on_line_{n}": {"label": "Power-on line {n}", "group": "startup", "kind": "text", "at": 1942992, "size": 16, "count": 2, "stride": 16, "pad": 0, "charset": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"},
+  "power_on_password_digits": {"label": "Power-on password", "group": "startup", "kind": "text", "at": 1943024, "size": 8, "pad": 0, "charset": "0123456789"},
+  "primary_id": {"label": "Primary DMR ID", "group": "dmr", "kind": "number", "at": 1887488, "min": 1, "max": 16776415, "size": 4, "stored": "bcd", "special": {"none": 0}},
+  "primary_id_name": {"label": "Name of the primary DMR ID", "group": "dmr", "kind": "text", "at": 1887493, "size": 16, "pad": 0, "charset": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"},
+  "aprs_transmit_delay": {"label": "FM APRS transmit delay", "group": "aprs", "kind": "number", "at": 1943045, "min": 0, "max": 5100, "scale": 20, "unit": "ms"},
+  "aprs_prewave": {"label": "FM APRS pre-wave time", "group": "aprs", "kind": "number", "at": 1943100, "min": 0, "max": 2550, "scale": 10, "unit": "ms"},
+  "aprs_interval": {"label": "Automatic position interval", "group": "aprs", "kind": "number", "at": 1943051, "min": 30, "max": 7650, "scale": 30, "unit": "s", "special": {"off": 0}, "note": "The radio transmits by itself at this interval on channels that send positions"},
+  "aprs_fixed_position": {"label": "Send the fixed position", "group": "aprs", "kind": "bool", "at": 1943053},
+  "aprs_latitude_degrees": {"label": "Fixed latitude, degrees", "group": "aprs", "kind": "number", "at": 1943054, "min": 0, "max": 90},
+  "aprs_latitude_minutes": {"label": "Fixed latitude, minutes", "group": "aprs", "kind": "number", "at": 1943055, "min": 0, "max": 59},
+  "aprs_latitude_seconds": {"label": "Fixed latitude, seconds", "group": "aprs", "kind": "number", "at": 1943056, "min": 0, "max": 59},
+  "aprs_longitude_degrees": {"label": "Fixed longitude, degrees", "group": "aprs", "kind": "number", "at": 1943058, "min": 0, "max": 180},
+  "aprs_longitude_minutes": {"label": "Fixed longitude, minutes", "group": "aprs", "kind": "number", "at": 1943059, "min": 0, "max": 59},
+  "aprs_longitude_seconds": {"label": "Fixed longitude, seconds", "group": "aprs", "kind": "number", "at": 1943060, "min": 0, "max": 59},
+  "aprs_latitude_side": {"label": "Fixed latitude, side", "group": "aprs", "kind": "choice", "at": 1943057, "values": ["N", "S"]},
+  "aprs_longitude_side": {"label": "Fixed longitude, side", "group": "aprs", "kind": "choice", "at": 1943061, "values": ["E", "W"]},
+  "aprs_destination": {"label": "APRS destination call", "group": "aprs", "kind": "text", "at": 1943062, "size": 6, "pad": 32, "charset": "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"},
+  "aprs_destination_ssid": {"label": "APRS destination SSID", "group": "aprs", "kind": "number", "at": 1943068, "min": 0, "max": 15, "special": {"none": 255}},
+  "aprs_call": {"label": "APRS call sign", "group": "aprs", "kind": "text", "at": 1943069, "size": 6, "pad": 32, "charset": "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"},
+  "aprs_ssid": {"label": "APRS SSID", "group": "aprs", "kind": "number", "at": 1943075, "min": 0, "max": 15, "special": {"none": 255}},
+  "aprs_path": {"label": "APRS path", "group": "aprs", "kind": "text", "at": 1943076, "size": 20, "pad": 0, "charset": "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-,"},
+  "aprs_symbol_table": {"label": "APRS symbol table", "group": "aprs", "kind": "text", "at": 1943097, "size": 1, "pad": 0, "charset": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"},
+  "aprs_symbol": {"label": "APRS symbol", "group": "aprs", "kind": "text", "at": 1943098, "size": 1, "pad": 0, "charset": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"},
+  "aprs_power": {"label": "FM APRS power", "group": "aprs", "kind": "choice", "at": 1943099, "values": ["Low", "Mid", "High", "Turbo"]},
+  "aprs_bandwidth": {"label": "FM APRS bandwidth", "group": "aprs", "kind": "choice", "at": 1943210, "values": ["narrow", "wide"]},
+  "aprs_roaming": {"label": "DMR APRS with roaming", "group": "aprs", "kind": "bool", "at": 1943160},
+  "aprs_repeater_delay": {"label": "DMR APRS repeater delay", "group": "aprs", "kind": "number", "at": 1943169, "min": 0, "max": 1000, "scale": 100, "unit": "ms"},
+  "aprs_display_time": {"label": "APRS shown for", "group": "aprs", "kind": "number", "at": 1943170, "min": 3, "max": 15, "add": 3, "unit": "s", "special": {"no limit": 13}},
+  "aprs_altitude": {"label": "Fixed altitude", "group": "aprs", "kind": "number", "at": 1943206, "min": 0, "max": 65535, "size": 2, "unit": "ft"},
+  "aprs_show_position": {"label": "Show received positions", "group": "aprs", "kind": "bool", "at": 1943208, "shift": 0, "width": 1},
+  "aprs_show_mic_e": {"label": "Show received Mic-E", "group": "aprs", "kind": "bool", "at": 1943208, "shift": 1, "width": 1},
+  "aprs_show_object": {"label": "Show received objects", "group": "aprs", "kind": "bool", "at": 1943208, "shift": 2, "width": 1},
+  "aprs_show_item": {"label": "Show received items", "group": "aprs", "kind": "bool", "at": 1943208, "shift": 3, "width": 1},
+  "aprs_show_message": {"label": "Show received messages", "group": "aprs", "kind": "bool", "at": 1943208, "shift": 4, "width": 1},
+  "aprs_show_weather": {"label": "Show received weather", "group": "aprs", "kind": "bool", "at": 1943208, "shift": 5, "width": 1},
+  "aprs_show_nmea": {"label": "Show received NMEA", "group": "aprs", "kind": "bool", "at": 1943208, "shift": 6, "width": 1},
+  "aprs_show_status": {"label": "Show received status", "group": "aprs", "kind": "bool", "at": 1943208, "shift": 7, "width": 1},
+  "aprs_show_other": {"label": "Show other received reports", "group": "aprs", "kind": "bool", "at": 1943209, "shift": 0, "width": 1},
+  "aprs_text": {"label": "APRS text", "group": "aprs", "kind": "text", "at": 1943344, "size": 60, "pad": 0, "charset": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"},
+  "dmr_aprs_text": {"label": "DMR APRS text", "group": "aprs", "kind": "text", "at": 1943296, "size": 32, "read_only": "its place in memory is not certain", "pad": 0, "charset": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"},
+  "alarm_mode": {"label": "FM alarm", "group": "alarm", "kind": "choice", "at": 1941856, "values": ["off", "background", "transmit and sound", "both"]},
+  "alarm_code": {"label": "FM alarm code", "group": "alarm", "kind": "choice", "at": 1941857, "values": ["none", "DTMF", "5-tone"]},
+  "alarm_time": {"label": "FM alarm time", "group": "alarm", "kind": "number", "at": 1941859, "min": 0, "max": 255, "unit": "s"},
+  "alarm_transmit_time": {"label": "FM alarm transmit time", "group": "alarm", "kind": "number", "at": 1941860, "min": 0, "max": 255, "unit": "s"},
+  "alarm_receive_time": {"label": "FM alarm receive time", "group": "alarm", "kind": "number", "at": 1941861, "min": 0, "max": 255, "unit": "s"},
+  "alarm_repeat": {"label": "FM alarm repeats", "group": "alarm", "kind": "number", "at": 1941865, "min": 1, "max": 255, "special": {"without end": 0}},
+  "dmr_alarm_mode": {"label": "DMR alarm", "group": "alarm", "kind": "choice", "at": 1941866, "values": ["off", "background", "silent here", "sound here"]},
+  "dmr_alarm_time": {"label": "DMR alarm time", "group": "alarm", "kind": "number", "at": 1941867, "min": 0, "max": 255, "unit": "s"},
+  "dmr_alarm_transmit_time": {"label": "DMR alarm transmit time", "group": "alarm", "kind": "number", "at": 1941868, "min": 0, "max": 255, "unit": "s"},
+  "dmr_alarm_receive_time": {"label": "DMR alarm receive time", "group": "alarm", "kind": "number", "at": 1941869, "min": 0, "max": 255, "unit": "s"},
+  "dmr_alarm_repeat": {"label": "DMR alarm repeats", "group": "alarm", "kind": "number", "at": 1941873, "min": 1, "max": 255, "special": {"without end": 0}},
+  "dmr_alarm_voice_time": {"label": "DMR alarm voice time", "group": "alarm", "kind": "number", "at": 1941874, "min": 1, "max": 256, "add": 1, "unit": "min"},
+  "dmr_alarm_area_time": {"label": "DMR alarm area time", "group": "alarm", "kind": "number", "at": 1941875, "min": 1, "max": 256, "add": 1, "unit": "min"},
+  "dmr_alarm_vox": {"label": "DMR alarm opens the microphone by voice", "group": "alarm", "kind": "bool", "at": 1941876},
+  "dmr_alarm_receive": {"label": "Sound for a received DMR alarm", "group": "alarm", "kind": "bool", "at": 1941877},
+  "dmr_alarm_call": {"label": "DMR alarm call", "group": "alarm", "kind": "choice", "at": 1941888, "values": ["private", "group", "all"]},
+  "dmr_alarm_id": {"label": "DMR alarm destination ID", "group": "alarm", "kind": "number", "at": 1941923, "min": 1, "max": 16777215, "size": 4, "stored": "bcd", "special": {"none": 0}},
+  "dtmf_interval_symbol": {"label": "DTMF interval symbol", "group": "dtmf", "kind": "number", "at": 1940864, "min": 0, "max": 15},
+  "dtmf_group_symbol": {"label": "DTMF group symbol", "group": "dtmf", "kind": "number", "at": 1940865, "min": 0, "max": 15},
+  "dtmf_response": {"label": "DTMF response", "group": "dtmf", "kind": "choice", "at": 1940866, "values": ["none", "tone", "tone and answer"]},
+  "dtmf_preload_time": {"label": "DTMF pre-time", "group": "dtmf", "kind": "number", "at": 1940867, "min": 0, "max": 2550, "scale": 10, "unit": "ms"},
+  "dtmf_first_code_time": {"label": "First DTMF tone", "group": "dtmf", "kind": "number", "at": 1940868, "min": 0, "max": 2550, "scale": 10, "unit": "ms"},
+  "dtmf_reset_time": {"label": "DTMF reset time", "group": "dtmf", "kind": "number", "at": 1940869, "min": 0, "max": 25500, "scale": 100, "unit": "ms"},
+  "dtmf_own_code": {"label": "Own DTMF code", "group": "dtmf", "kind": "digits", "at": 1940870, "size": 3, "pad": 255, "digits": "0123456789ABCD*#"},
+  "dtmf_after_time": {"label": "Delay after DTMF", "group": "dtmf", "kind": "number", "at": 1940873, "min": 0, "max": 2550, "scale": 10, "unit": "ms"},
+  "dtmf_ptt_id": {"label": "DTMF PTT-ID", "group": "dtmf", "kind": "bool", "at": 1940875},
+  "dtmf_d_pause": {"label": "DTMF D pause", "group": "dtmf", "kind": "number", "at": 1940876, "min": 0, "max": 255, "unit": "s"},
+  "dtmf_sidetone": {"label": "DTMF sidetone", "group": "dtmf", "kind": "bool", "at": 1940877},
+  "dtmf_up_code": {"label": "DTMF code at the start of transmit", "group": "dtmf", "kind": "digits", "at": 1940880, "size": 16, "pad": 255, "digits": "0123456789ABCD*#"},
+  "dtmf_down_code": {"label": "DTMF code at the end of transmit", "group": "dtmf", "kind": "digits", "at": 1940896, "size": 16, "pad": 255, "digits": "0123456789ABCD*#"},
+  "dtmf_kill_code": {"label": "DTMF code that disables this radio", "group": "dtmf", "kind": "digits", "at": 1940912, "size": 16, "pad": 255, "digits": "0123456789ABCD*#"},
+  "dtmf_stun_code": {"label": "DTMF code that stuns this radio", "group": "dtmf", "kind": "digits", "at": 1940928, "size": 16, "pad": 255, "digits": "0123456789ABCD*#"},
+  "dtmf_memory_{n}": {"label": "DTMF memory {n}", "group": "dtmf", "kind": "digits", "at": 1942736, "size": 16, "count": 16, "stride": 16, "pad": 255, "digits": "0123456789ABCD*#"},
+  "two_tone_first_time": {"label": "First 2-tone time", "group": "signalling", "kind": "number", "at": 1941337, "min": 0, "max": 25500, "scale": 100, "unit": "ms"},
+  "two_tone_second_time": {"label": "Second 2-tone time", "group": "signalling", "kind": "number", "at": 1941338, "min": 0, "max": 25500, "scale": 100, "unit": "ms"},
+  "two_tone_long_time": {"label": "Long 2-tone time", "group": "signalling", "kind": "number", "at": 1941339, "min": 0, "max": 25500, "scale": 100, "unit": "ms"},
+  "two_tone_gap_time": {"label": "Gap in a 2-tone call", "group": "signalling", "kind": "number", "at": 1941340, "min": 0, "max": 25500, "scale": 100, "unit": "ms"},
+  "two_tone_reset_time": {"label": "2-tone reset time", "group": "signalling", "kind": "number", "at": 1941341, "min": 0, "max": 25500, "scale": 100, "unit": "ms"},
+  "two_tone_sidetone": {"label": "2-tone sidetone", "group": "signalling", "kind": "bool", "at": 1941342},
+  "five_tone_response": {"label": "5-tone response", "group": "signalling", "kind": "choice", "at": 1940769, "values": ["none", "tone", "tone and answer"]},
+  "five_tone_own_standard": {"label": "Own 5-tone standard", "group": "signalling", "kind": "choice", "at": 1940770, "values": ["ZVEI1", "ZVEI2", "ZVEI3", "PZVEI", "DZVEI", "PDZVEI", "CCIR1", "CCIR2", "PCCIR", "EEA", "EuroSignal", "NATEL", "MODAT", "CCITT", "EIA"]},
+  "five_tone_own_time": {"label": "Own 5-tone tone time", "group": "signalling", "kind": "number", "at": 1940772, "min": 0, "max": 255, "unit": "ms"},
+  "five_tone_own_code": {"label": "Own 5-tone code", "group": "signalling", "kind": "digits", "at": 1940773, "size": 7, "pad": 0, "digits": "0123456789ABCDEF", "packed": true, "length_at": 1940771},
+  "five_tone_up_standard": {"label": "5-tone at the start of transmit standard", "group": "signalling", "kind": "choice", "at": 1940801, "values": ["ZVEI1", "ZVEI2", "ZVEI3", "PZVEI", "DZVEI", "PDZVEI", "CCIR1", "CCIR2", "PCCIR", "EEA", "EuroSignal", "NATEL", "MODAT", "CCITT", "EIA"]},
+  "five_tone_up_time": {"label": "5-tone at the start of transmit tone time", "group": "signalling", "kind": "number", "at": 1940803, "min": 0, "max": 255, "unit": "ms"},
+  "five_tone_up_code": {"label": "5-tone at the start of transmit code", "group": "signalling", "kind": "digits", "at": 1940804, "size": 12, "pad": 0, "digits": "0123456789ABCDEF", "packed": true, "length_at": 1940802},
+  "five_tone_down_standard": {"label": "5-tone at the end of transmit standard", "group": "signalling", "kind": "choice", "at": 1940833, "values": ["ZVEI1", "ZVEI2", "ZVEI3", "PZVEI", "DZVEI", "PDZVEI", "CCIR1", "CCIR2", "PCCIR", "EEA", "EuroSignal", "NATEL", "MODAT", "CCITT", "EIA"]},
+  "five_tone_down_time": {"label": "5-tone at the end of transmit tone time", "group": "signalling", "kind": "number", "at": 1940835, "min": 0, "max": 255, "unit": "ms"},
+  "five_tone_down_code": {"label": "5-tone at the end of transmit code", "group": "signalling", "kind": "digits", "at": 1940836, "size": 12, "pad": 0, "digits": "0123456789ABCDEF", "packed": true, "length_at": 1940834},
+  "five_tone_sidetone": {"label": "5-tone sidetone", "group": "signalling", "kind": "bool", "at": 1940784},
+  "broadcast_frequency": {"label": "FM broadcast frequency", "group": "broadcast", "kind": "number", "at": 1942448, "min": 76000000, "max": 108000000, "size": 4, "stored": "bcd", "scale": 100, "unit": "Hz", "special": {"none": 0}},
+  "vfo_{n}_freq": {"label": "VFO {n} frequency", "group": "vfo", "kind": "number", "at": 514336, "size": 4, "stored": "bcd", "scale": 10, "unit": "Hz", "ranges": [[136000000, 174000000], [400000000, 480000000]], "items": ["A", "B"], "stride": 64},
+  "vfo_{n}_offset": {"label": "VFO {n} offset", "group": "vfo", "kind": "number", "at": 514340, "size": 4, "stored": "bcd", "scale": 10, "unit": "Hz", "min": 0, "max": 80000000, "items": ["A", "B"], "stride": 64},
+  "vfo_{n}_shift": {"label": "VFO {n} shift", "group": "vfo", "kind": "choice", "at": 514344, "shift": 6, "width": 2, "values": ["off", "+", "-"], "items": ["A", "B"], "stride": 64},
+  "vfo_{n}_bandwidth": {"label": "VFO {n} bandwidth", "group": "vfo", "kind": "choice", "at": 514344, "shift": 4, "width": 1, "values": ["narrow", "wide"], "items": ["A", "B"], "stride": 64},
+  "vfo_{n}_power": {"label": "VFO {n} power", "group": "vfo", "kind": "choice", "at": 514344, "shift": 2, "width": 2, "values": ["Low", "Mid", "High", "Turbo"], "items": ["A", "B"], "stride": 64},
+  "vfo_{n}_mode": {"label": "VFO {n} mode", "group": "vfo", "kind": "choice", "at": 514344, "shift": 0, "width": 2, "values": ["FM", "DMR", "FM, DMR receive", "DMR, FM receive"], "items": ["A", "B"], "stride": 64},
+  "vfo_{n}_color_code": {"label": "VFO {n}: DMR colour code", "group": "vfo", "kind": "number", "at": 514368, "items": ["A", "B"], "stride": 64, "min": 0, "max": 15},
+  "vfo_{n}_time_slot": {"label": "VFO {n}: DMR time slot", "group": "vfo", "kind": "number", "at": 514369, "items": ["A", "B"], "stride": 64, "shift": 0, "width": 1, "min": 1, "max": 2, "add": 1},
+  "vfo_{n}_contact": {"label": "VFO {n}: DMR transmit contact", "group": "vfo", "kind": "number", "at": 514356, "items": ["A", "B"], "stride": 64, "size": 4, "min": 1, "max": 10000, "add": 1, "refers_to": "contacts"},
+  "vfo_{n}_radio_id": {"label": "VFO {n}: DMR radio ID entry", "group": "vfo", "kind": "number", "at": 514360, "items": ["A", "B"], "stride": 64, "min": 1, "max": 250, "add": 1, "refers_to": "radio_ids"},
+  "vfo_{n}_group_list": {"label": "VFO {n}: DMR receive group list", "group": "vfo", "kind": "number", "at": 514364, "items": ["A", "B"], "stride": 64, "min": 1, "max": 250, "add": 1, "special": {"none": 255}, "refers_to": "group_lists"},
+  "vfo_{n}_scan_list": {"label": "VFO {n}: Scan list", "group": "vfo", "kind": "number", "at": 514363, "items": ["A", "B"], "stride": 64, "min": 1, "max": 250, "add": 1, "special": {"none": 255}, "refers_to": "scan_lists"},
+  "vfo_{n}_talkaround": {"label": "VFO {n}: Transmit on the receive frequency", "group": "vfo", "kind": "bool", "at": 514345, "items": ["A", "B"], "stride": 64, "shift": 7, "width": 1, "read_only": "the licence check of a VFO does not follow it"},
+  "vfo_{n}_call_confirm": {"label": "VFO {n}: DMR private call confirmation", "group": "vfo", "kind": "bool", "at": 514345, "items": ["A", "B"], "stride": 64, "shift": 6, "width": 1},
+  "vfo_{n}_optional_signal": {"label": "VFO {n}: Optional signalling", "group": "vfo", "kind": "choice", "at": 514362, "items": ["A", "B"], "stride": 64, "shift": 4, "width": 2, "values": ["off", "DTMF", "2-tone", "5-tone"]},
+  "vfo_{n}_sms_confirm": {"label": "VFO {n}: DMR message confirmation", "group": "vfo", "kind": "bool", "at": 514369, "items": ["A", "B"], "stride": 64, "shift": 1, "width": 1},
+  "vfo_{n}_simplex_tdma": {"label": "VFO {n}: DMR simplex on two time slots", "group": "vfo", "kind": "bool", "at": 514369, "items": ["A", "B"], "stride": 64, "shift": 2, "width": 1},
+  "vfo_{n}_adaptive_tdma": {"label": "VFO {n}: DMR adaptive time slot", "group": "vfo", "kind": "bool", "at": 514369, "items": ["A", "B"], "stride": 64, "shift": 4, "width": 1},
+  "vfo_{n}_receive_gps": {"label": "VFO {n}: Receive positions", "group": "vfo", "kind": "bool", "at": 514369, "items": ["A", "B"], "stride": 64, "shift": 5, "width": 1},
+  "vfo_{n}_lone_worker": {"label": "VFO {n}: Lone worker alarm", "group": "vfo", "kind": "bool", "at": 514369, "items": ["A", "B"], "stride": 64, "shift": 7, "width": 1},
+  "vfo_{n}_ptt_id": {"label": "VFO {n}: PTT-ID", "group": "vfo", "kind": "choice", "at": 514361, "items": ["A", "B"], "stride": 64, "shift": 0, "width": 2, "values": ["off", "start", "end", "both"]},
+  "vfo_{n}_two_tone_id": {"label": "VFO {n}: 2-tone call", "group": "vfo", "kind": "number", "at": 514365, "items": ["A", "B"], "stride": 64, "min": 1, "max": 24, "add": 1},
+  "vfo_{n}_five_tone_id": {"label": "VFO {n}: 5-tone call", "group": "vfo", "kind": "number", "at": 514366, "items": ["A", "B"], "stride": 64, "min": 1, "max": 100, "add": 1},
+  "vfo_{n}_dtmf_id": {"label": "VFO {n}: DTMF memory", "group": "vfo", "kind": "number", "at": 514367, "items": ["A", "B"], "stride": 64, "min": 1, "max": 16, "add": 1},
+  "vfo_{n}_through_mode": {"label": "VFO {n}: DMR through mode", "group": "vfo", "kind": "bool", "at": 514388, "items": ["A", "B"], "stride": 64, "shift": 1, "width": 1},
+  "vfo_{n}_ranging": {"label": "VFO {n}: Ranging", "group": "vfo", "kind": "bool", "at": 514388, "items": ["A", "B"], "stride": 64, "shift": 0, "width": 1},
+  "vfo_{n}_no_roaming": {"label": "VFO {n}: Leave out of roaming", "group": "vfo", "kind": "bool", "at": 514388, "items": ["A", "B"], "stride": 64, "shift": 2, "width": 1},
+  "vfo_{n}_no_data_confirm": {"label": "VFO {n}: Do not confirm DMR data", "group": "vfo", "kind": "bool", "at": 514388, "items": ["A", "B"], "stride": 64, "shift": 3, "width": 1},
+  "vfo_{n}_aprs_report": {"label": "VFO {n}: Send positions", "group": "vfo", "kind": "choice", "at": 514389, "items": ["A", "B"], "stride": 64, "values": ["off", "FM", "DMR"], "note": "With an interval set the radio transmits by itself"},
+  "vfo_{n}_aprs_ptt_fm": {"label": "VFO {n}: FM APRS on PTT", "group": "vfo", "kind": "choice", "at": 514390, "items": ["A", "B"], "stride": 64, "values": ["off", "start", "end"]},
+  "vfo_{n}_aprs_ptt_dmr": {"label": "VFO {n}: DMR APRS on PTT", "group": "vfo", "kind": "bool", "at": 514391, "items": ["A", "B"], "stride": 64},
+  "vfo_{n}_aprs_dmr_number": {"label": "VFO {n}: DMR APRS report used", "group": "vfo", "kind": "number", "at": 514392, "items": ["A", "B"], "stride": 64, "min": 1, "max": 8, "add": 1},
+  "vfo_{n}_aprs_fm_number": {"label": "VFO {n}: FM APRS frequency used", "group": "vfo", "kind": "number", "at": 514396, "items": ["A", "B"], "stride": 64, "min": 1, "max": 8, "add": 1},
+  "vfo_{n}_encryption_key": {"label": "VFO {n}: DMR encryption key", "group": "vfo", "kind": "number", "at": 514394, "items": ["A", "B"], "stride": 64, "min": 1, "max": 254, "special": {"none": 0}, "read_only": "encryption hides what is said, which amateur bands do not allow"},
+  "vfo_{n}_aes_key": {"label": "VFO {n}: AES key", "group": "vfo", "kind": "number", "at": 514370, "items": ["A", "B"], "stride": 64, "min": 1, "max": 255, "special": {"none": 0}, "read_only": "encryption hides what is said, which amateur bands do not allow"}
+ },
+ "vfos": [
+  {"name": "VFO A", "freq": "vfo_a_freq", "shift": "vfo_a_shift", "offset": "vfo_a_offset", "power": "vfo_a_power", "bandwidth": "vfo_a_bandwidth"},
+  {"name": "VFO B", "freq": "vfo_b_freq", "shift": "vfo_b_shift", "offset": "vfo_b_offset", "power": "vfo_b_power", "bandwidth": "vfo_b_bandwidth"}
+ ],
+ "areas": []
 }

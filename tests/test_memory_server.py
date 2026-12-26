@@ -17,7 +17,8 @@ from rigwarden.wsjtx import WsjtxListener
 from tests.conftest import US_PROFILE
 from tests.radio_fakes import FakeFt70, FakeK5, FakeUv5r
 from tests.test_memory_definitions import FT70, K5, blank
-from tests.test_memory_protocols import IDENT, MAGIC_UV82, uv5r_memory
+from tests.test_memory_dm1702 import codeplug, radio
+from tests.test_memory_protocols import IDENT, MAGIC_291, MAGIC_UV82, uv5r_memory
 
 
 def write_config(tmp_path, **changes):
@@ -123,8 +124,10 @@ def test_backup_plan_confirm_write(setup):
     assert error and "no plan" in reason          # a plan is used up by an attempt
 
     plan = ok(server, "memory_plan", {"rig_id": "k5", "changes": [{"number": 1, "name": "CALL2M"}]})
-    error, result, _ = run(server, "memory_write", {"plan_id": plan["id"]}, type_code)
+    error, result, asked = run(server, "memory_write", {"plan_id": plan["id"]}, type_code)
     assert not error, result
+    assert "pull the plug" in plan["after_write"] and f"\n{plan['after_write']}\n" in asked[0]
+    assert result["after_write"] == plan["after_write"]
     assert result["verified"] is True and result["blocks_written"] == 1
     assert ports["/dev/k5"].eeprom[0xF50:0xF56] == b"CALL2M"
     entries = [json.loads(line) for line in station.config.audit_path.read_text().splitlines()]
@@ -156,6 +159,33 @@ def test_licence_and_radio_problems_block_the_write(setup):
     assert "power must be one of" in text
     error, reason, _ = run(server, "memory_write", {"plan_id": plan["id"]}, type_code)
     assert error and "has problems" in reason
+
+
+@pytest.fixture
+def dm1702(tmp_path):
+    port, _ = radio(codeplug(22))
+    config = write_config(tmp_path, rigs=[{"id": "dm", "name": "DM-1702", "memory": {
+        "radio": "baofeng-dm1702", "port": "usb:0483:5780", "write": True}}])
+    station = Station(load_config(config), WsjtxListener("127.0.0.1", 0), open_port=lambda path, baud, timeout: port)
+    return build_server(station)
+
+
+def test_a_backup_is_put_back(dm1702):
+    first = ok(dm1702, "memory_backup", {"rig_id": "dm"})["image"]
+    plan = ok(dm1702, "memory_plan", {
+        "rig_id": "dm", "changes": [{"number": 1, "name": "NOAA"},
+                                    {"number": 23, "freq_hz": 162_550_000, "duplex": "off", "name": "WX2"}],
+        "settings": {"squelch_fm": 3}, "lists": {"zones": {"2": {"channels_a": [1, 23]}}}})
+    assert plan["writable"], plan["problems"]
+    error, result, _ = run(dm1702, "memory_write", {"plan_id": plan["id"]}, type_code)
+    assert not error, result
+    ok(dm1702, "memory_verify", {"rig_id": "dm", "image_id": plan["image"]})
+
+    back = ok(dm1702, "memory_plan", {"rig_id": "dm", "restore": first})
+    assert back["writable"] and back["image"] == first
+    error, result, asked = run(dm1702, "memory_write", {"plan_id": back["id"]}, type_code)
+    assert not error and f"Write backup {first} ({back['bytes_changed']} bytes differ)" in asked[0]
+    assert ok(dm1702, "memory_backup", {"rig_id": "dm"})["image"] == first
 
 
 def test_write_disabled_and_stale_plans(setup):
@@ -246,24 +276,26 @@ def test_ft70_write_then_verify(tmp_path):
     assert error and "no programming cable" in reason
 
 
-@pytest.mark.parametrize("vouched, version, written", [
-    (None, b"???????", False),
-    ("???????", b"???????", True),
-    ("???????", b"N82-3", False),               # an HP that does report its version
-    ("N82-3X", b"N82-3", False),                # the whole version must match
+@pytest.mark.parametrize("model, magic, vouched, version, written", [
+    ("uv-82", MAGIC_UV82, None, b"???????", False),
+    ("uv-82", MAGIC_UV82, "???????", b"???????", True),
+    ("uv-82", MAGIC_UV82, "???????", b"N82-3", False),     # an HP that does report its version
+    ("uv-82", MAGIC_UV82, "N82-3X", b"N82-3", False),      # the whole version must match
+    ("uv-10r", MAGIC_291, None, b"HN5RV011", False),       # found with two and with three power levels
+    ("uv-10r", MAGIC_291, "HN5RV011", b"HN5RV011", True),
 ])
-def test_uv82_with_a_hidden_version_needs_the_operators_word(tmp_path, vouched, version, written):
-    memory = {"radio": "baofeng-uv-82", "port": "/dev/uv82", "write": True}
+def test_a_version_shared_by_two_models_needs_the_operators_word(tmp_path, model, magic, vouched, version, written):
+    memory = {"radio": f"baofeng-{model}", "port": "/dev/ht", "write": True}
     if vouched is not None:
         memory["firmware"] = vouched
-    radio = FakeUv5r(bytes(uv5r_memory(version)), MAGIC_UV82, IDENT)
-    station = Station(load_config(write_config(tmp_path, rigs=[{"id": "uv82", "memory": memory}])),
+    radio = FakeUv5r(bytes(uv5r_memory(version)), magic, IDENT)
+    station = Station(load_config(write_config(tmp_path, rigs=[{"id": "ht", "memory": memory}])),
                       WsjtxListener("127.0.0.1", 0), open_port=lambda path, baud, timeout: radio)
     station.programmer.sleep = lambda seconds: None
     server = build_server(station)
-    backup = ok(server, "memory_backup", {"rig_id": "uv82"})
+    backup = ok(server, "memory_backup", {"rig_id": "ht"})
     assert backup["info"]["firmware_supported"] is written
-    plan = ok(server, "memory_plan", {"rig_id": "uv82", "changes": [
+    plan = ok(server, "memory_plan", {"rig_id": "ht", "changes": [
         {"number": 1, "freq_hz": 146_520_000, "name": "Call"}]})
     radio.power_cycle()
     error, result, _ = run(server, "memory_write", {"plan_id": plan["id"]}, type_code)
@@ -297,3 +329,113 @@ def test_store_keeps_every_origin(tmp_path):
     assert radio["info"] == {"fw": "1"} and "read_from_radio" in radio and radio["id"] == plan["id"]
     assert store.load(plan["id"])[1]["source"] == "radio"
     assert store.save(b"abc", {"radio": "r", "source": "plan"})["source"] == "radio"
+
+
+@pytest.mark.parametrize("refuse", [(), (0x7F0,)])
+def test_uv82_is_left_alone_between_transfers(tmp_path, refuse):
+    memory = {"radio": "baofeng-uv-82", "port": "/dev/uv82", "write": True, "firmware": "???????"}
+    radio = FakeUv5r(bytes(uv5r_memory(b"???????")), MAGIC_UV82, IDENT, refuse)
+    pauses = []
+
+    def sleep(seconds):
+        if seconds > 1:   # only a rested radio waits for the identification again
+            pauses.append(seconds)
+            radio.power_cycle()
+
+    station = Station(load_config(write_config(tmp_path, rigs=[{"id": "uv82", "memory": memory}])),
+                      WsjtxListener("127.0.0.1", 0), open_port=lambda path, baud, timeout: radio)
+    station.programmer.sleep = sleep
+    server = build_server(station)
+    first = ok(server, "memory_backup", {"rig_id": "uv82"})
+    assert pauses == []
+    assert ok(server, "memory_backup", {"rig_id": "uv82"})["image"] == first["image"]
+    plan = ok(server, "memory_plan", {"rig_id": "uv82", "changes": [{"number": 127, "freq_hz": 146_520_000}]})
+    error, result, _ = run(server, "memory_write", {"plan_id": plan["id"]}, type_code)
+    assert error == bool(refuse), result
+    after = ok(server, "memory_backup", {"rig_id": "uv82"})
+    assert (after["image"] == plan["image"]) == (not refuse)
+    assert len(pauses) == 3 and all(4 < seconds <= 5 for seconds in pauses)
+
+
+def uv82_server(tmp_path, memory):
+    """A server with a UV-82 on its cable, turned off and on before each transfer."""
+    radio = FakeUv5r(bytes(memory), MAGIC_UV82, IDENT)
+    link = {"radio": "baofeng-uv-82", "port": "/dev/uv82", "write": True, "firmware": "???????"}
+
+    def open_port(path, baud, timeout):
+        radio.power_cycle()
+        return radio
+
+    station = Station(load_config(write_config(tmp_path, rigs=[{"id": "uv82", "memory": link}])),
+                      WsjtxListener("127.0.0.1", 0), open_port=open_port)
+    station.programmer.sleep = lambda seconds: None
+    return build_server(station), radio
+
+
+def test_an_earlier_backup_goes_back_whole(tmp_path):
+    memory = uv5r_memory(b"???????")
+    memory[:0x20] = bytes.fromhex("00505614005056140000000000000040" "00005246000052460000000000000040")
+    memory[0x1000:0x1020] = b"HOME".ljust(16, b"\xff") + b"GMRS".ljust(16, b"\xff")   # 1 is outside the licence
+    server, radio = uv82_server(tmp_path, memory)
+    first = ok(server, "memory_backup", {"rig_id": "uv82"})["image"]
+    before = bytes(radio.memory)
+    plan = ok(server, "memory_plan", {"rig_id": "uv82", "clear": [1], "settings": {"squelch": 5}, "changes": [
+        {"number": 0, "name": "NEW"}, {"number": 5, "freq_hz": 145_500_000}]})
+    assert run(server, "memory_write", {"plan_id": plan["id"]}, type_code)[0] is False
+    radio.memory[0x0E50] = 0x5A                              # nobody has documented this byte
+    radio.memory[0x18A0] = 0x11                              # never read or written: outside the image
+    ok(server, "memory_backup", {"rig_id": "uv82"})
+    listed = ok(server, "memory_backups", {"rig_id": "uv82"})["backups"]
+    assert len(listed) == 2 and listed[1]["image"] == first and listed[0]["read"].startswith("20")
+
+    plan = ok(server, "memory_plan", {"rig_id": "uv82", "restore": first})
+    assert plan["problems"] == [] and plan["restores"] == first and plan["bytes_changed"] > 40
+    assert [(c["number"], c["change"]) for c in plan["changes"]] == [(0, "changed"), (1, "added"), (5, "cleared")]
+    assert any("channel 1 transmits outside the licence, as in backup" in text for text in plan["warnings"])
+    error, result, asked = run(server, "memory_write", {"plan_id": plan["id"]}, type_code)
+    assert not error, result
+    assert f"Write backup {first} (" in asked[0] and "WARNING: channel 1 transmits outside" in asked[0]
+    radio.memory[0x18A0] = before[0x18A0]
+    assert bytes(radio.memory) == before
+    assert ok(server, "memory_verify", {"rig_id": "uv82", "image_id": first})["matches"]
+
+    refused = ok(server, "memory_plan", {"rig_id": "uv82", "restore": first, "changes": [{"number": 1, "name": "X"}]})
+    assert len(refused["problems"]) == 1 and "channel 1: transmit not allowed" in refused["problems"][0]
+    error, reason, _ = run(server, "memory_write", {"plan_id": ok(server, "memory_plan", {
+        "rig_id": "uv82", "restore": first})["id"]}, type_code)
+    assert error and "changes nothing" in reason
+
+
+def test_a_restore_keeps_calibration_and_refuses_another_radio(tmp_path):
+    server, radio = uv82_server(tmp_path, uv5r_memory(b"???????"))
+    first = ok(server, "memory_backup", {"rig_id": "uv82"})["image"]
+    radio.memory[0x1F60] = 0x22                              # a squelch threshold
+    radio.memory[0x0E20] = 4
+    ok(server, "memory_backup", {"rig_id": "uv82"})
+    plan = ok(server, "memory_plan", {"rig_id": "uv82", "restore": first})
+    assert plan["bytes_changed"] == 1 and [s["name"] for s in plan["settings"]] == ["squelch"]
+    assert any(text.startswith("1 bytes differ from backup") for text in plan["warnings"])
+    error, reason, _ = run(server, "memory_plan", {"rig_id": "uv82", "restore": plan["image"]})
+    assert error and "is no backup of uv82" in reason
+    radio.memory[0x1EC0 + 48:0x1EC0 + 62] = b"N822413".ljust(14, b"\x00")
+    ok(server, "memory_backup", {"rig_id": "uv82"})
+    error, reason, _ = run(server, "memory_plan", {"rig_id": "uv82", "restore": first})
+    assert error and "read with version '???????' and the radio now has 'N822413'" in reason
+
+
+def test_one_tried_setting_does_not_vouch_for_the_others(tmp_path):
+    server, _ = uv82_server(tmp_path, uv5r_memory(b"???????"))
+    ok(server, "memory_backup", {"rig_id": "uv82"})
+
+    def untried(**what):
+        warnings = ok(server, "memory_plan", {"rig_id": "uv82", **what})["warnings"]
+        return [text.split(": ", 1)[1].split(";")[0] for text in warnings if text.startswith("never written to a real")]
+
+    assert untried(settings={"squelch": 5}) == [] == untried(changes=[{"number": 0, "name": "OTHER"}])
+    assert untried(settings={"squelch": 5, "backlight": 7, "vfo_a_tx_tone": "88.5"}) == [
+        "settings (backlight, vfo_a_tx_tone)"]
+    assert untried(changes=[{"number": 5, "freq_hz": 145_500_000, "name": "NEW"}]) == [] == untried(clear=[0])
+    toned = {"number": 5, "freq_hz": 145_500_000, "tx_tone": "88.5", "extra": {"busy_lock": True}}
+    assert untried(changes=[toned]) == ["channels (busy_lock, tx_tone)"]
+    names = [name for name in ok(server, "memory_radios")["radios"] if name["id"] == "baofeng-uv-82"]
+    assert names[0]["tried_on_radio"]["settings"]["fields"] == ["squelch", "power_on_line_1"]

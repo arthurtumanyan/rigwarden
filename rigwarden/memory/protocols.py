@@ -10,12 +10,16 @@ and nothing outside the protocol's write ranges is ever sent. Where the radio
 can only take a whole image (Yaesu clone mode), the image must carry the
 radio's marker and a correct checksum.
 
-The protocols were written from the behaviour documented by CHIRP's drivers;
-no CHIRP code is included.
+The protocols were written from the behaviour documented by CHIRP's drivers and,
+for the DMR radios, by the projects named in their definitions; no code of theirs
+is included.
 """
 
 from __future__ import annotations
 
+import os
+import re
+import select
 import struct
 import time
 from dataclasses import dataclass, field
@@ -41,6 +45,60 @@ def open_serial(path: str, baud: int, timeout: float):
         return serial.Serial(path, baudrate=baud, timeout=timeout)
     except (OSError, ValueError, serial.SerialException) as exc:
         raise ProtocolError(f"cannot open {path}: {exc}") from exc
+
+
+class PrinterPort:
+    """A radio that Linux takes for a USB printer (/dev/usb/lp0), with the reads and
+    writes of a serial port."""
+
+    WRITE_TIMEOUT = 5.0
+
+    def __init__(self, path: str, timeout: float):
+        self.timeout = timeout
+        try:
+            self._fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
+        except OSError as exc:
+            raise ProtocolError(f"cannot open {path}: {exc}") from exc
+
+    def read(self, count: int) -> bytes:
+        data = b""
+        deadline = time.monotonic() + self.timeout
+        while len(data) < count:
+            left = deadline - time.monotonic()
+            if left <= 0 or not select.select([self._fd], [], [], left)[0]:
+                break
+            try:
+                data += os.read(self._fd, count - len(data))   # may be empty: USB ends some answers so
+            except OSError as exc:
+                raise ProtocolError(f"the radio stopped answering: {exc}") from exc
+        return data
+
+    def write(self, data: bytes) -> None:
+        _, ready, _ = select.select([], [self._fd], [], self.WRITE_TIMEOUT)
+        if not ready:
+            raise ProtocolError("the radio does not take data")
+        try:
+            sent = os.write(self._fd, data)
+        except OSError as exc:
+            raise ProtocolError(f"the radio does not take data: {exc}") from exc
+        if sent != len(data):
+            raise ProtocolError(f"sent {sent} of {len(data)} bytes to the radio")
+
+    def close(self) -> None:
+        os.close(self._fd)
+
+
+def open_radio(path: str, baud: int, timeout: float):
+    """Open a radio's port: a raw USB device (usb:VVVV:PPPP), a USB printer device or a serial port."""
+    if usb := re.fullmatch(r"usb:([0-9a-f]{4}):([0-9a-f]{4})", path):
+        try:
+            from .usb import UsbPort
+        except ImportError as exc:   # no fcntl
+            raise ProtocolError("raw USB ports work on Linux only") from exc
+        return UsbPort(*usb.groups(), timeout)
+    if re.fullmatch(r"/dev/usb/lp\d+", os.path.realpath(path)):
+        return PrinterPort(path, timeout)
+    return open_serial(path, baud, timeout)
 
 
 def _read_exact(port, count: int, what: str) -> bytes:
@@ -75,17 +133,27 @@ class CloneProtocol:
 
     A protocol provides ``download(port) -> Download`` and
     ``upload(port, base, image, info) -> dict``. ``random_access`` tells whether single
-    blocks can be read and written; ``sleep`` is the pause function, replaced in tests."""
+    blocks can be read and written; ``sleep`` is the pause function, replaced in tests;
+    ``settle`` is how many seconds the radio is left alone between two transfers."""
 
     name = ""
     random_access = False
     default_baud = 9600
     timeout = 1.0
+    settle = 0.0
 
     def __init__(self, params: dict, image_size: int, sleep=time.sleep):
         self.baud = int(params.get("baud", self.default_baud))
         self.image_size = image_size
         self.sleep = sleep
+
+    def write_areas(self) -> list[tuple[int, int]]:
+        """The parts of an image (start, stop) that an upload may change."""
+        return [(0, self.image_size)]
+
+    def _exchange(self, port, data: bytes, count: int, what: str) -> bytes:
+        port.write(data)
+        return _read_exact(port, count, what)
 
 
 class QuanshengK5(CloneProtocol):
@@ -95,6 +163,7 @@ class QuanshengK5(CloneProtocol):
     random_access = True
     default_baud = 38400
     timeout = 0.5
+    READ_TRIES = 6
     _XOR = bytes([22, 108, 20, 230, 46, 145, 13, 64, 33, 53, 213, 64, 19, 3, 233, 128])
     _SESSION = bytes.fromhex("6a395764")
 
@@ -103,6 +172,9 @@ class QuanshengK5(CloneProtocol):
         self.block = int(params.get("block", 128))
         self.write_limit = int(params["write_limit"])
         self.prefixes = tuple(params["firmware_prefixes"])
+
+    def write_areas(self) -> list[tuple[int, int]]:
+        return [(0, self.write_limit)]
 
     @classmethod
     def obfuscate(cls, data: bytes) -> bytes:
@@ -150,11 +222,28 @@ class QuanshengK5(CloneProtocol):
     def supported(self, firmware: str) -> bool:
         return firmware.startswith(self.prefixes)
 
-    def read_block(self, port, addr: int, size: int) -> bytes:
+    def _ask_block(self, port, addr: int, size: int) -> bytes:
         reply = self._command(port, b"\x1b\x05\x08\x00" + struct.pack("<HBB", addr, size, 0) + self._SESSION)
         if reply[:2] != b"\x1c\x05" or struct.unpack("<H", reply[4:6])[0] != addr or len(reply) - 8 != size:
             raise ProtocolError(f"bad answer to the read of {addr:#06x}")
         return reply[8:]
+
+    def read_block(self, port, addr: int, size: int) -> bytes:
+        """Ask for a block until two answers agree: the radio sends ff ff in place of a checksum."""
+        answers = set()
+        problem = f"the answers to the read of {addr:#06x} keep changing"
+        for _ in range(self.READ_TRIES):
+            try:
+                answer = self._ask_block(port, addr, size)
+            except ProtocolError as exc:
+                problem = str(exc)
+                while port.read(256):   # the rest of a damaged answer
+                    pass
+                continue
+            if answer in answers:
+                return answer
+            answers.add(answer)
+        raise ProtocolError(f"{problem}; check the cable and its plug")
 
     def write_block(self, port, addr: int, data: bytes) -> None:
         cmd = b"\x1d\x05" + struct.pack("<BBHBB", len(data) + 8, 0, addr, len(data), 1) + self._SESSION + data
@@ -201,6 +290,7 @@ class BaofengUv5r(CloneProtocol):
 
     name = "baofeng-uv5r"
     random_access = True
+    settle = 5.0   # a UV-82 did not answer a read begun right after another; after 5 s it did
     MAIN_END = 0x1800
     AUX_START, AUX_END = 0x1EC0, 0x2000
     IDENT_LEN = 8
@@ -211,6 +301,10 @@ class BaofengUv5r(CloneProtocol):
         self.firmware_markers = tuple(params.get("firmware_markers", ()))
         self.checked_firmware = params.get("checked_firmware", "")
         self.write_ranges = [tuple(r) for r in params["write_ranges"]]
+
+    def write_areas(self) -> list[tuple[int, int]]:
+        return [(self.to_image(addr), self.to_image(addr) + 0x10)
+                for low, high in self.write_ranges for addr in range(low, high, 0x10)]
 
     def to_image(self, addr: int) -> int:
         if addr < self.MAIN_END:
@@ -392,9 +486,14 @@ class Segment:
     """A part of the radio's memory kept in the image.
 
     A plain segment is ``size`` bytes at ``radio``. An item segment holds ``count``
-    items of ``item_size`` bytes, ``per_bank`` of them ``bank_stride`` apart; with
-    ``enabled_by`` only the items whose bit is set in that plain segment (a bitmap,
-    lowest bit first) are read."""
+    items of ``item_size`` bytes, ``item_step`` apart in the radio (their size unless
+    given) in banks of ``per_bank``, ``bank_stride`` apart.
+
+    ``enabled_by`` names the plain segment that says which entries are in use: a bitmap,
+    lowest bit first, or with ``flag_bits`` 8 one byte for each entry, where
+    ``flag_value`` means in use. Only the items that hold one are read; an item holds
+    ``entries`` of them. With ``packed`` the items follow the number of entries in use
+    instead, however these are numbered, and one more is read, which marks the end."""
     name: str
     image: int
     radio: int
@@ -403,7 +502,12 @@ class Segment:
     count: int = 0
     per_bank: int = 0
     bank_stride: int = 0
+    item_step: int = 0
     enabled_by: str = ""
+    flag_bits: int = 1
+    flag_value: int = 1
+    entries: int = 1
+    packed: bool = False
     writable: bool = False
 
     @property
@@ -417,21 +521,42 @@ class Segment:
             return self.radio + rel
         item, within = divmod(rel, self.item_size)
         per_bank = self.per_bank or self.count
-        return self.radio + (item // per_bank) * self.bank_stride + (item % per_bank) * self.item_size + within
+        step = self.item_step or self.item_size
+        return self.radio + (item // per_bank) * self.bank_stride + (item % per_bank) * step + within
+
+    def items(self, flags: bytes) -> list[int]:
+        """The items that hold an entry in use, given the content of the enabled_by segment."""
+        def in_use(entry: int) -> bool:
+            if self.flag_bits == 8:
+                return flags[entry] == self.flag_value
+            return flags[entry // 8] >> entry % 8 & 1 == self.flag_value
+
+        used = [entry for entry in range(self.count * self.entries) if in_use(entry)]
+        if self.packed:
+            return list(range(min(len(used) + 1, self.count)))
+        return sorted({entry // self.entries for entry in used})
 
 
 class Anytone(CloneProtocol):
     """AnyTone DMR radios (AT-D878UV family): program mode, then 16-byte reads and writes
-    anywhere in a large, sparse memory."""
+    anywhere in a large, sparse memory.
+
+    The radio stores what it was sent when END restarts it, and drops it if a block is read
+    after the first write, so a write can only be checked in the next transfer. It replaces
+    a bank as a whole: what was not sent again is erased. The last block of a bank holds a
+    mark of its own."""
 
     name = "anytone"
     random_access = True
     default_baud = 115200
+    settle = 110.0   # END restarts the radio; the port of a D878UVII was back after 18 to 100 s
     BLOCK = 16
+    BANK = 0x20000
 
     def __init__(self, params: dict, image_size: int, sleep=time.sleep):
         super().__init__(params, image_size, sleep)
         self.models = tuple(params["models"])
+        self.write_versions = {*params["write_versions"], params.get("checked_firmware", "")}
         self.segments = [Segment(**raw) for raw in params["segments"]]
         names = {seg.name: seg for seg in self.segments}
         for seg in self.segments:
@@ -439,13 +564,12 @@ class Anytone(CloneProtocol):
                 raise ProtocolError(f"segment {seg.name} runs past the end of the image")
             if seg.enabled_by and (seg.enabled_by not in names or names[seg.enabled_by].item_size):
                 raise ProtocolError(f"segment {seg.name}: enabled_by must name a plain segment")
-            if seg.item_size % self.BLOCK or seg.image % self.BLOCK or seg.length % self.BLOCK:
+            if not seg.packed and seg.item_size % self.BLOCK or seg.image % self.BLOCK or seg.length % self.BLOCK:
                 raise ProtocolError(f"segment {seg.name} is not aligned to {self.BLOCK} bytes")
         self._by_name = names
 
-    def _exchange(self, port, data: bytes, count: int, what: str) -> bytes:
-        port.write(data)
-        return _read_exact(port, count, what)
+    def write_areas(self) -> list[tuple[int, int]]:
+        return [(seg.image, seg.image + seg.length) for seg in self.segments if seg.writable]
 
     def _enter(self, port) -> dict:
         if self._exchange(port, b"PROGRAM", 3, "program mode") != b"QX\x06":
@@ -454,7 +578,7 @@ class Anytone(CloneProtocol):
         if reply[:1] != b"I" or reply[15] != 0x06:
             raise ProtocolError("unexpected identification")
         info = {"model": reply[1:8].rstrip(b"\x00 ").decode("latin-1"),
-                "version": reply[9:15].rstrip(b"\x00 ").decode("latin-1")}
+                "bands": reply[8], "version": reply[9:15].rstrip(b"\x00 ").decode("latin-1")}
         if info["model"] not in self.models:
             self._leave(port)
             raise ProtocolError(f"the radio says it is {info['model']}, not {' or '.join(self.models)}")
@@ -478,15 +602,14 @@ class Anytone(CloneProtocol):
 
     def _blocks(self, image: bytes | bytearray, seg: Segment):
         """Image offsets of the blocks of a segment that are in use."""
-        if not seg.item_size or not seg.enabled_by:
+        if not seg.enabled_by:
             return range(seg.image, seg.image + seg.length, self.BLOCK)
-        bitmap = self._by_name[seg.enabled_by]
-        offsets = []
-        for item in range(seg.count):
-            if image[bitmap.image + item // 8] >> (item % 8) & 1:
-                start = seg.image + item * seg.item_size
-                offsets.extend(range(start, start + seg.item_size, self.BLOCK))
-        return offsets
+        flags = self._by_name[seg.enabled_by]
+        items = seg.items(image[flags.image:flags.image + flags.size])
+        if seg.packed:
+            return range(seg.image, seg.image + len(items) * seg.item_size, self.BLOCK)
+        return [off for item in items
+                for off in range(seg.image + item * seg.item_size, seg.image + (item + 1) * seg.item_size, self.BLOCK)]
 
     def _segment_of(self, offset: int) -> Segment | None:
         for seg in self.segments:
@@ -508,40 +631,212 @@ class Anytone(CloneProtocol):
 
     def upload(self, port, base: bytes, image: bytes, info: dict) -> dict:
         port.timeout = self.timeout
+        read_in_base = {off for seg in self.segments for off in self._blocks(base, seg)}
+        # A block that only now comes into use is written even when it holds what the image
+        # has for unread blocks: the radio may hold something older there.
+        new = {off for seg in self.segments for off in self._blocks(image, seg)} - read_in_base
         changed = [off for off in range(0, self.image_size, self.BLOCK)
-                   if base[off:off + self.BLOCK] != image[off:off + self.BLOCK]]
+                   if off in new or base[off:off + self.BLOCK] != image[off:off + self.BLOCK]]
         for off in changed:
             seg = self._segment_of(off)
             if seg is None or not seg.writable:
                 raise ProtocolError(f"the edit changes image offset {off:#08x}, outside the writable "
                                     "segments; nothing was written")
-        read_in_base = {off for seg in self.segments for off in self._blocks(base, seg)}
+        address = {off: self._segment_of(off).radio_address(off) for off in read_in_base.union(changed)}
+        banks = sorted({address[off] // self.BANK * self.BANK for off in changed})
         found = self._enter(port)
         try:
+            if found["version"] not in self.write_versions:
+                raise ProtocolError(f"writing to version {found['version']} of this radio has not been proven; "
+                                    "nothing was written (RADIOS.md, memory.firmware, says how to allow it)")
             backup = {key: info.get(key) for key in found}
             if found != backup:
-                raise ProtocolError(f"the radio reports {found['model']} {found['version']} but the backup came "
-                                    f"from {backup['model']} {backup['version']}; take a new backup")
-            for off in changed:
-                if off in read_in_base:
-                    seg = self._segment_of(off)
-                    if self.read_block(port, seg.radio_address(off)) != base[off:off + self.BLOCK]:
-                        raise ProtocolError(f"the radio's memory at {seg.radio_address(off):#010x} no longer "
-                                            "matches the backup; take a new backup; nothing was written")
-            for off in changed:
-                self.write_block(port, self._segment_of(off).radio_address(off), image[off:off + self.BLOCK])
-            mismatched = [off for off in changed
-                          if self.read_block(port, self._segment_of(off).radio_address(off))
-                          != image[off:off + self.BLOCK]]
+                raise ProtocolError(f"the radio reports {found} but the backup came from {backup}; "
+                                    "take a new backup")
+            held = {addr: self.read_block(port, addr) for bank in banks
+                    for addr in range(bank, bank + self.BANK - self.BLOCK, self.BLOCK)}
+            for off in read_in_base:
+                before = base[off:off + self.BLOCK]
+                if held.get(address[off], before) != before:
+                    raise ProtocolError(f"the radio's memory at {address[off]:#010x} no longer "
+                                        "matches the backup; take a new backup; nothing was written")
+            sent = {addr: data for addr, data in held.items() if data != b"\xff" * self.BLOCK}
+            sent |= {address[off]: image[off:off + self.BLOCK] for off in changed}
+            for addr in sorted(sent):
+                self.write_block(port, addr, sent[addr])
+        finally:
+            self._leave(port)
+        return {"blocks_written": len(sent), "verified": False}
+
+
+class BaofengDm1702(CloneProtocol):
+    """Baofeng DM-1702 family: the codeplug is a set of 4 KB blocks in the radio's flash.
+
+    A block has no fixed address. Its last byte holds its ID, so every session looks at
+    the last byte of each sector first and finds the blocks from that. ``blocks`` in the
+    definition lists the IDs in image order, null where the image has no radio block.
+    Blocks are written whole, as Baofeng's own software does."""
+
+    name = "baofeng-dm1702"
+    random_access = True
+    timeout = 3.0
+    SECTOR = 0x1000
+    ACK = b"\x06"
+    INFO_FIRMWARE, INFO_CODEPLUG, INFO_STATE = 1, 10, 13
+    FRAMES = {"DMR1702": (1, 0x40), "DM1702S": (2, 0x100)}   # model: bytes of the length field, data per frame
+
+    def __init__(self, params: dict, image_size: int, sleep=time.sleep):
+        super().__init__(params, image_size, sleep)
+        self.blocks = params["blocks"]
+        self.required = set(params["required"])
+        self.writable = set(params["writable"])
+        self.write_firmware = tuple(params["write_firmware"])
+        if len(self.blocks) * self.SECTOR != image_size:
+            raise ProtocolError("protocol blocks do not add up to the image size")
+        if not self.writable | self.required <= set(self.blocks):
+            raise ProtocolError("a writable or required block is not in the image")
+
+    def write_areas(self) -> list[tuple[int, int]]:
+        return [(number * self.SECTOR, (number + 1) * self.SECTOR)
+                for number, block in enumerate(self.blocks) if block in self.writable]
+
+    def _acknowledge(self, port, what: str) -> None:
+        if self._exchange(port, self.ACK, 1, what) != self.ACK:
+            raise ProtocolError(f"{what}: not acknowledged")
+
+    def _info(self, port, item: int, addr: int = 0, length: int = 0) -> bytes:
+        what = f"information item {item}"
+        header = self._exchange(port, b"V" + addr.to_bytes(2, "big") + bytes([length, item]), 3, what)
+        if header[:1] != b"V":
+            raise ProtocolError(f"{what}: unexpected answer {header.hex()}")
+        data = _read_exact(port, header[2], what)
+        self._acknowledge(port, what)
+        return data
+
+    def _enter(self, port) -> tuple[dict, range]:
+        """Start a session; returns what the radio is and the addresses of its codeplug sectors."""
+        reply = self._exchange(port, b"PSEARCH", 8, "identification")
+        model = reply[1:].decode("latin-1")
+        if reply[:1] != self.ACK or model not in self.FRAMES:
+            raise ProtocolError(f"the radio identifies as {reply.hex()}, not as {' or '.join(self.FRAMES)}")
+        if self._exchange(port, b"PASSSTA", 3, "password check") != b"P\x00\x00":
+            raise ProtocolError("the radio has a programming password; remove it with Baofeng's software first")
+        if self._exchange(port, b"SYSINFO", 1, "system information") != self.ACK:
+            raise ProtocolError("the radio refused the system information request")
+        area = self._info(port, self.INFO_CODEPLUG)
+        if len(area) != 8:
+            raise ProtocolError(f"unexpected codeplug area {area.hex()}")
+        start, end = struct.unpack("<II", area)
+        if start % self.SECTOR or (end + 1) % self.SECTOR or not start < end < 1 << 24:
+            raise ProtocolError(f"unexpected codeplug area {start:#08x}-{end:#08x}")
+        self._info(port, self.INFO_STATE, 0x10, 10)
+        if self._info(port, self.INFO_STATE, 0x20, 10)[1:2] != b"\xff":
+            raise ProtocolError("the radio is in a state its own software refuses too")
+        firmware = self._info(port, self.INFO_FIRMWARE).rstrip(b"\x00\xff ").decode("latin-1")
+        if self._exchange(port, b"\xff\xff\xff\xff\x0c" + reply[1:], 1, "memory access") != self.ACK:
+            raise ProtocolError("the radio refused memory access")
+        if self._exchange(port, b"\x02", 8, "memory access") != b"\xff" * 8:
+            raise ProtocolError("unexpected answer to memory access")
+        self._acknowledge(port, "memory access")
+        return {"model": model, "firmware": firmware}, range(start, end, self.SECTOR)
+
+    def _leave(self, port) -> None:
+        port.write(self.ACK)   # the radio restarts; it sends nothing back
+
+    def _header(self, model: str, addr: int, size: int) -> bytes:
+        return addr.to_bytes(3, "little") + size.to_bytes(self.FRAMES[model][0], "little")
+
+    def read_memory(self, port, model: str, addr: int, size: int) -> bytes:
+        what = f"read of {addr:#08x}"
+        header = self._header(model, addr, size)
+        reply = self._exchange(port, b"R" + header, 1 + len(header), what)
+        if reply != b"W" + header:
+            raise ProtocolError(f"bad answer to the {what}: {reply.hex()}")
+        data = _read_exact(port, size, what)
+        self._acknowledge(port, what)
+        return data
+
+    def read_sector(self, port, model: str, addr: int) -> bytes:
+        size = self.FRAMES[model][1]
+        return b"".join(self.read_memory(port, model, a, size) for a in range(addr, addr + self.SECTOR, size))
+
+    def write_sector(self, port, model: str, addr: int, data: bytes) -> None:
+        size = self.FRAMES[model][1]
+        for pos in range(0, self.SECTOR, size):
+            frame = b"W" + self._header(model, addr + pos, size) + data[pos:pos + size]
+            if self._exchange(port, frame, 1, f"write of {addr + pos:#08x}") != self.ACK:
+                raise ProtocolError(f"the radio refused the data at {addr + pos:#08x}; the block at {addr:#08x} "
+                                    "may be partly written")
+
+    def _find_blocks(self, port, model: str, sectors: range, needed: set[int]) -> dict[int, int]:
+        """Addresses of the image's blocks in the radio, by block ID; the needed ones must be there."""
+        found: dict[int, int] = {}
+        for addr in sectors:
+            block = self.read_memory(port, model, addr + self.SECTOR - 1, 1)[0]
+            if block not in self.blocks:
+                continue
+            if block in found:
+                raise ProtocolError(f"the radio holds block {block:#04x} twice, at {found[block]:#08x} and "
+                                    f"{addr:#08x}")
+            found[block] = addr
+        missing = sorted(needed - set(found))
+        if missing:
+            raise ProtocolError(f"the radio has no block {missing[0]:#04x}; its codeplug is laid out differently")
+        return found
+
+    def download(self, port) -> Download:
+        port.timeout = self.timeout
+        info, sectors = self._enter(port)
+        image = bytearray(self.image_size)
+        try:
+            found = self._find_blocks(port, info["model"], sectors, self.required)
+            for number, block in enumerate(self.blocks):
+                if block in found:
+                    start = number * self.SECTOR
+                    image[start:start + self.SECTOR] = self.read_sector(port, info["model"], found[block])
+        finally:
+            self._leave(port)
+        absent = [block for block in self.blocks if block is not None and block not in found]
+        return Download(bytes(image), {**info, "absent_blocks": absent})
+
+    def upload(self, port, base: bytes, image: bytes, info: dict) -> dict:
+        port.timeout = self.timeout
+        changed = {}
+        for number, block in enumerate(self.blocks):
+            part = slice(number * self.SECTOR, (number + 1) * self.SECTOR)
+            if base[part] == image[part]:
+                continue
+            if block not in self.writable or image[part][-1] != block:
+                raise ProtocolError(f"the edit changes image offset {part.start:#07x} onwards in a way that is not "
+                                    "allowed; nothing was written")
+            changed[block] = part
+        found_info, sectors = self._enter(port)
+        model = found_info["model"]
+        try:
+            backup = {key: info.get(key) for key in found_info}
+            if found_info != backup:
+                raise ProtocolError(f"the radio reports {model} {found_info['firmware']} but the backup came from "
+                                    f"{backup['model']} {backup['firmware']}; take a new backup")
+            if not found_info["firmware"].startswith(self.write_firmware):
+                raise ProtocolError(f"writing to firmware {found_info['firmware']} is not known to be safe; "
+                                    "nothing was written")
+            found = self._find_blocks(port, model, sectors, self.required | set(changed))
+            for block, part in changed.items():
+                if self.read_sector(port, model, found[block]) != base[part]:
+                    raise ProtocolError(f"the radio's block {block:#04x} no longer matches the backup; "
+                                        "take a new backup; nothing was written")
+            for block, part in changed.items():
+                self.write_sector(port, model, found[block], image[part])
+            mismatched = [found[block] for block, part in changed.items()
+                          if self.read_sector(port, model, found[block]) != image[part]]
         finally:
             self._leave(port)
         if mismatched:
-            raise ProtocolError("read-back differs after writing at "
-                                + ", ".join(f"{self._segment_of(o).radio_address(o):#010x}" for o in mismatched))
+            raise ProtocolError(f"read-back differs after writing at {', '.join(f'{a:#08x}' for a in mismatched)}")
         return {"blocks_written": len(changed), "verified": True}
 
 
-PROTOCOLS = {cls.name: cls for cls in (QuanshengK5, BaofengUv5r, YaesuClone, Anytone)}
+PROTOCOLS = {cls.name: cls for cls in (QuanshengK5, BaofengUv5r, YaesuClone, Anytone, BaofengDm1702)}
 
 
 def protocol_for(params: dict, image_size: int, sleep=time.sleep):

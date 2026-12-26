@@ -2,10 +2,21 @@
  "format": "rigwarden-radio/1",
  "id": "quansheng-uv-k5",
  "vendor": "Quansheng",
- "model": "UV-K5",
+ "model": "UV-K5/UV-K6",
+ "after_write": "After a write, pull the plug and turn the radio off and on once; plug in again only while it is on.",
+ "tried_on_radio": {
+  "channels": {
+   "fields": ["freq_hz", "name", "clear"],
+   "result": "2026-12-26, UV-K6, firmware 2.01.36: receive-only FM channel 200 at Low power added and cleared; the whole memory read back matched byte for byte, twice after each write. Nothing with a transmit frequency, a tone, another mode or a higher power was written, and the radio was not restarted in between"
+  },
+  "settings": {
+   "fields": ["squelch", "power_on_line_1"],
+   "result": "2026-12-26, UV-K6, firmware 2.01.36: both changed and restored; the whole memory read back matched byte for byte, the effect on the radio was not checked"
+  }
+ },
  "notes": [
   "Stock firmware only; the protocol refuses firmware it does not know.",
-  "The 14 VFO slots after channel 200, settings and calibration are never written.",
+  "Settings are read and written (memory_settings). Transmit band settings are read only, and the calibration is never written. The VFOs are special channels, F1A to F7B, one for A and B on each band.",
   "Programming cable on the K-type speaker-microphone jack; turn the radio on before plugging the cable in."
  ],
  "sources": [
@@ -343,6 +354,88 @@
      ]
     ]
    }
+  ],
+  "extra": {
+   "busy_lock": {"label": "No transmit while the channel is busy", "kind": "bool", "at": 12, "shift": 4, "width": 1},
+   "reverse": {"label": "Receive and transmit frequencies swapped", "kind": "bool", "at": 12, "shift": 0, "width": 1, "transmits_on_receive": true},
+   "ptt_id": {"label": "DTMF code is sent at", "kind": "choice", "at": 13, "shift": 1, "width": 2, "values": ["off", "start", "end", "both"]},
+   "dtmf_decode": {"label": "DTMF decoding", "kind": "bool", "at": 13, "shift": 0, "width": 1},
+   "step": {"label": "Tuning step (kHz)", "kind": "choice", "at": 14, "values": ["2.5", "5", "6.25", "10", "12.5", "25"]},
+   "scrambler": {"label": "Voice scrambler", "kind": "number", "at": 15, "shift": 0, "width": 4, "min": 1, "max": 10, "special": {"off": 0}, "read_only": "it hides what is said, which amateur bands do not allow"},
+   "scan_lists": {"label": "Scan lists", "kind": "choice", "table": "attr", "at": 0, "shift": 6, "width": 2, "values": {"none": 0, "1": 2, "2": 1, "1 and 2": 3}}
+  },
+  "special": [
+   {"id": "vfo", "label": "VFO A and B on each of the 7 bands", "names": ["F{n}A", "F{n}B"], "count": 7,
+    "tables": {"record": {"offset": 3200, "stride": 16}},
+    "without": ["name", "skip", "derived"],
+    "ranges_hz": [[50000000, 76000000], [108000000, 136999990], [137000000, 173999990], [174000000, 349999990], [350000000, 399999990], [400000000, 469999990], [470000000, 600000000]],
+    "empty_when": [{"raw": {"at": 0, "size": 4}, "in": ["00000000", "ffffffff"]}],
+    "create": [{"fill": 0, "table": "record", "size": 16}]}
   ]
- }
+ },
+ "settings": {
+  "call_channel": {"label": "Channel of the call key", "group": "menu", "kind": "channel", "at": 3696},
+  "squelch": {"label": "Squelch level", "group": "menu", "kind": "number", "at": 3697, "min": 0, "max": 9},
+  "transmit_timeout": {"label": "Transmit time limit", "group": "menu", "kind": "number", "at": 3698, "min": 1, "max": 10, "unit": "min", "special": {"off": 0}},
+  "noaa_autoscan": {"label": "Automatic scan of NOAA weather channels", "group": "menu", "kind": "bool", "at": 3699},
+  "key_lock": {"label": "Keypad locked", "group": "menu", "kind": "bool", "at": 3700},
+  "vox": {"label": "VOX", "group": "menu", "kind": "bool", "at": 3701},
+  "vox_level": {"label": "VOX level", "group": "menu", "kind": "number", "at": 3702, "min": 1, "max": 10, "add": 1},
+  "microphone_gain": {"label": "Microphone gain", "group": "menu", "kind": "number", "at": 3703, "min": 0, "max": 4},
+  "channel_display": {"label": "Channel display", "group": "menu", "kind": "choice", "at": 3705, "values": ["frequency", "channel number", "name"]},
+  "cross_band": {"label": "Cross-band receive and transmit", "group": "menu", "kind": "choice", "at": 3706, "values": ["off", "A", "B"]},
+  "battery_saver": {"label": "Battery saver", "group": "menu", "kind": "choice", "at": 3707, "values": ["off", "1:1", "1:2", "1:3", "1:4"]},
+  "dual_watch": {"label": "Dual watch", "group": "menu", "kind": "choice", "at": 3708, "values": ["off", "A", "B"]},
+  "backlight": {"label": "Backlight time", "group": "menu", "kind": "number", "at": 3709, "min": 1, "max": 5, "unit": "s", "special": {"off": 0}},
+  "tail_elimination": {"label": "Squelch tail elimination", "group": "menu", "kind": "bool", "at": 3710},
+  "vfo_open": {"label": "VFO open", "group": "menu", "kind": "bool", "at": 3711},
+  "beep": {"label": "Key beep", "group": "menu", "kind": "bool", "at": 3728},
+  "key_1_short": {"label": "Side key 1, short press", "group": "keys", "kind": "choice", "at": 3729, "values": ["none", "flashlight", "transmit power", "monitor", "scan", "VOX", "alarm", "FM radio", "1750 Hz tone"]},
+  "key_1_long": {"label": "Side key 1, long press", "group": "keys", "kind": "choice", "at": 3730, "values": ["none", "flashlight", "transmit power", "monitor", "scan", "VOX", "alarm", "FM radio", "1750 Hz tone"]},
+  "key_2_short": {"label": "Side key 2, short press", "group": "keys", "kind": "choice", "at": 3731, "values": ["none", "flashlight", "transmit power", "monitor", "scan", "VOX", "alarm", "FM radio", "1750 Hz tone"]},
+  "key_2_long": {"label": "Side key 2, long press", "group": "keys", "kind": "choice", "at": 3732, "values": ["none", "flashlight", "transmit power", "monitor", "scan", "VOX", "alarm", "FM radio", "1750 Hz tone"]},
+  "scan_resume": {"label": "Scan resumes", "group": "menu", "kind": "choice", "at": 3733, "values": ["after 5 s", "when the signal ends", "never"]},
+  "key_auto_lock": {"label": "Automatic key lock", "group": "menu", "kind": "bool", "at": 3734},
+  "power_on_display": {"label": "Power-on display", "group": "startup", "kind": "choice", "at": 3735, "values": ["full screen", "message", "voltage"]},
+  "voice": {"label": "Voice prompts", "group": "menu", "kind": "choice", "at": 3744, "values": ["off", "Chinese", "English"]},
+  "language": {"label": "Language", "group": "menu", "kind": "choice", "at": 3745, "values": ["Chinese", "English"]},
+  "alarm_mode": {"label": "Alarm mode", "group": "menu", "kind": "choice", "at": 3752, "values": ["site", "tone"]},
+  "roger_beep": {"label": "End of transmission signal", "group": "menu", "kind": "choice", "at": 3753, "values": ["off", "roger", "MDC"]},
+  "repeater_tail": {"label": "Squelch tail elimination through a repeater", "group": "menu", "kind": "number", "at": 3754, "min": 100, "max": 900, "scale": 100, "unit": "ms", "special": {"off": 0}},
+  "power_on_line_{n}": {"label": "Power-on message, line {n}", "group": "startup", "kind": "text", "at": 3760, "size": 12, "pad": 0, "charset": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~", "also": [{"at": 3772, "hex": "00ffffff"}], "count": 2, "stride": 16},
+  "scan_list": {"label": "Scan list in use", "group": "scan", "kind": "number", "at": 3864, "min": 1, "max": 2, "add": 1},
+  "scan_list_{n}_priority": {"label": "Priority scan of list {n}", "group": "scan", "kind": "bool", "at": 3865, "count": 2, "stride": 3},
+  "scan_list_{n}_channel_1": {"label": "First priority channel of list {n}", "group": "scan", "kind": "channel", "at": 3866, "none": 255, "count": 2, "stride": 3},
+  "scan_list_{n}_channel_2": {"label": "Second priority channel of list {n}", "group": "scan", "kind": "channel", "at": 3867, "none": 255, "count": 2, "stride": 3},
+  "dtmf_sidetone": {"label": "DTMF tones heard in the speaker", "group": "dtmf", "kind": "bool", "at": 3792},
+  "dtmf_separator": {"label": "Separator between DTMF codes", "group": "dtmf", "kind": "text", "at": 3793, "size": 1, "pad": 0, "charset": "ABCD*#"},
+  "dtmf_group_call": {"label": "Group call code", "group": "dtmf", "kind": "text", "at": 3794, "size": 1, "pad": 0, "charset": "ABCD*#"},
+  "dtmf_response": {"label": "Answer to a decoded DTMF call", "group": "dtmf", "kind": "choice", "at": 3795, "values": ["none", "ring", "reply", "both"]},
+  "dtmf_reset_time": {"label": "DTMF automatic reset", "group": "dtmf", "kind": "number", "at": 3796, "min": 5, "max": 60, "unit": "s"},
+  "dtmf_preload_time": {"label": "Wait before the first DTMF code", "group": "dtmf", "kind": "number", "at": 3797, "min": 30, "max": 1000, "scale": 10, "unit": "ms"},
+  "dtmf_first_code_time": {"label": "Length of the first DTMF code", "group": "dtmf", "kind": "number", "at": 3798, "min": 30, "max": 1000, "scale": 10, "unit": "ms"},
+  "dtmf_hash_time": {"label": "Length of the * and # codes", "group": "dtmf", "kind": "number", "at": 3799, "min": 30, "max": 1000, "scale": 10, "unit": "ms"},
+  "dtmf_code_time": {"label": "Length of the other DTMF codes", "group": "dtmf", "kind": "number", "at": 3800, "min": 30, "max": 1000, "scale": 10, "unit": "ms"},
+  "dtmf_interval": {"label": "Pause between DTMF codes", "group": "dtmf", "kind": "number", "at": 3801, "min": 30, "max": 1000, "scale": 10, "unit": "ms"},
+  "remote_kill": {"label": "Radio can be disabled over the air", "group": "dtmf", "kind": "bool", "at": 3802},
+  "dtmf_own_code": {"label": "Own DTMF code", "group": "dtmf", "kind": "text", "at": 3808, "size": 3, "pad": 0, "charset": "0123456789ABCD", "full": true},
+  "dtmf_kill_code": {"label": "Code that disables the radio", "group": "dtmf", "kind": "text", "at": 3816, "size": 5, "pad": 0, "charset": "0123456789ABCD", "full": true},
+  "dtmf_revive_code": {"label": "Code that enables it again", "group": "dtmf", "kind": "text", "at": 3824, "size": 5, "pad": 0, "charset": "0123456789ABCD", "full": true},
+  "dtmf_up_code": {"label": "DTMF code at the start of a transmission", "group": "dtmf", "kind": "text", "at": 3832, "size": 16, "pad": 0, "charset": "0123456789ABCD*#"},
+  "dtmf_down_code": {"label": "DTMF code at the end of a transmission", "group": "dtmf", "kind": "text", "at": 3848, "size": 16, "pad": 0, "charset": "0123456789ABCD*#"},
+  "dtmf_contact_{n}_name": {"label": "DTMF contact {n}, name", "group": "contacts", "kind": "text", "at": 7168, "size": 8, "pad": 0, "charset": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~", "count": 16, "stride": 16},
+  "dtmf_contact_{n}_code": {"label": "DTMF contact {n}, code", "group": "contacts", "kind": "text", "at": 7176, "size": 3, "pad": 255, "charset": "0123456789ABCD*#", "count": 16, "stride": 16},
+  "fm_preset_{n}": {"label": "FM broadcast preset {n}", "group": "fm", "kind": "number", "at": 3648, "size": 2, "scale": 100000, "min": 76000000, "max": 108000000, "unit": "Hz", "special": {"none": 65535}, "count": 20, "stride": 2},
+  "transmit_plan": {"label": "Transmit band plan (F LOCK)", "group": "limits", "kind": "choice", "at": 3904, "values": ["off", "FCC", "CE", "GB", "430", "438"], "read_only": "it decides where the radio transmits, which the licence check relies on"},
+  "transmit_350": {"label": "Transmit on 350-400 MHz", "group": "limits", "kind": "bool", "at": 3905, "read_only": "it decides where the radio transmits, which the licence check relies on"},
+  "transmit_200": {"label": "Transmit on 174-350 MHz", "group": "limits", "kind": "bool", "at": 3907, "read_only": "it decides where the radio transmits, which the licence check relies on"},
+  "transmit_500": {"label": "Transmit on 470-600 MHz", "group": "limits", "kind": "bool", "at": 3908, "read_only": "it decides where the radio transmits, which the licence check relies on"},
+  "receive_350": {"label": "Receive on 350-400 MHz", "group": "limits", "kind": "bool", "at": 3909, "read_only": "it decides where the radio transmits, which the licence check relies on"},
+  "scrambler_available": {"label": "Scrambler available", "group": "limits", "kind": "bool", "at": 3910, "read_only": "it hides what is said, which amateur bands do not allow"},
+  "disabled": {"label": "Radio disabled over the air", "group": "limits", "kind": "bool", "at": 3906, "read_only": "it is set and cleared with the radio's kill and revive codes"}
+ },
+ "areas": [
+  {"at": 3736, "size": 8, "holds": "Power-on password", "why": "a wrong value locks the radio out"},
+  {"at": 7680, "size": 512, "holds": "Calibration (transmit power, squelch, RSSI, battery, microphone)", "why": "factory calibration: only this radio's own backup restores it"}
+ ]
 }
