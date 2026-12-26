@@ -14,6 +14,7 @@ from .cty import CtyError
 from .licence import ProfileError, file_sha256
 from .memory.definition import BUILTIN_DIR as RADIO_DIR
 from .memory.definition import DefinitionError, load_definitions, parse_definition, roundtrip
+from .memory.firmware import BAUD, BOOTLOADERS, FLASH_SIZE, Bootloader, FirmwareError, parse_firmware
 from .memory.protocols import ProtocolError, open_radio, protocol_for
 from .memory.store import chirp_file, strip_chirp_metadata
 from .n1mm import N1mmListener
@@ -41,6 +42,17 @@ def main(argv: list[str] | None = None) -> int:
     read.add_argument("radio", help="a built-in definition id, or the path of a definition file")
     read.add_argument("port", help="the programming cable's port, e.g. /dev/ttyACM0, /dev/usb/lp0, usb:0483:5780 or COM3")
     read.add_argument("output", type=Path)
+    fw_check = sub.add_parser("firmware-check", help="check a packed firmware file for the UV-K5 family")
+    fw_check.add_argument("file", type=Path)
+    listen = sub.add_parser("firmware-listen", help="name the bootloader of a UV-K5 in update mode (sends nothing)")
+    listen.add_argument("port")
+    flash = sub.add_parser("firmware-flash", help="replace the firmware of a UV-K5 in update mode")
+    flash.add_argument("file", type=Path)
+    flash.add_argument("port")
+    flash.add_argument("--backup", type=Path, required=True,
+                       help="a radio-read file of this radio, taken before (its settings and calibration)")
+    flash.add_argument("--way-back", type=Path, required=True,
+                       help="the packed stock firmware that puts the radio back")
     args = parser.parse_args(argv)
 
     if args.command == "profile-digest":
@@ -52,6 +64,12 @@ def main(argv: list[str] | None = None) -> int:
         return radio_check(args.definition, args.image)
     if args.command == "radio-read":
         return radio_read(args.radio, args.port, args.output)
+    if args.command == "firmware-check":
+        return firmware_check(args.file)
+    if args.command == "firmware-listen":
+        return firmware_listen(args.port)
+    if args.command == "firmware-flash":
+        return firmware_flash(args.file, args.port, args.backup, args.way_back)
     try:
         config = load_config(args.config)
         listener = WsjtxListener(config.wsjtx_host, config.wsjtx_port)
@@ -82,6 +100,7 @@ def radio_new(args) -> int:
         print(f"rigwarden: {args.output} exists", file=sys.stderr)
         return 2
     raw = json.loads(builtin[args.like].path.read_text(encoding="utf-8"))
+    raw.pop("firmware_update", None)   # what holds for this radio may ruin a relabelled one
     raw.update(id=args.id, vendor=args.vendor, model=args.model,
                notes=[f"Started from {args.like}; check every field against the radio before writing."],
                sources=[])
@@ -187,6 +206,73 @@ def radio_read(radio: str, port_name: str, output: Path, open_port=open_radio) -
     output.write_bytes(chirp_file(result.image, definition.chirp, result.info))
     print_channels(definition, result.image)
     print(f"wrote {output} ({len(result.image)} bytes){'; ' + json.dumps(result.info) if result.info else ''}")
+    return 0
+
+
+LISTEN_S = 60
+
+
+def firmware_check(path: Path) -> int:
+    try:
+        firmware = parse_firmware(path.read_bytes())
+    except (OSError, FirmwareError) as exc:
+        print(f"rigwarden: {exc}", file=sys.stderr)
+        return 1
+    print(f"{path.name}: version {firmware.version}, {len(firmware.data)} of {FLASH_SIZE} bytes, "
+          f"SHA-256 {firmware.sha256}")
+    return 0
+
+
+def firmware_listen(port_name: str, open_port=open_radio) -> int:
+    try:
+        port = open_port(port_name, BAUD, 0.1)
+        try:
+            print(f"bootloader {Bootloader(port).wait(LISTEN_S)}")
+        finally:
+            port.close()
+    except (OSError, ProtocolError) as exc:
+        print(f"rigwarden: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def firmware_flash(path: Path, port_name: str, backup: Path, way_back: Path, open_port=open_radio,
+                   ask=input) -> int:
+    """Everything that can be checked is checked before the first byte is sent."""
+    sent = False
+    try:
+        firmware, stock = parse_firmware(path.read_bytes()), parse_firmware(way_back.read_bytes())
+        definition = load_definitions((RADIO_DIR,))["quansheng-uv-k5"]
+        memory = strip_chirp_metadata(backup.read_bytes())
+        definition.check_image(memory)
+        if len(set(memory)) < 3:
+            raise FirmwareError(f"{backup} is blank; read the radio again")
+        port = open_port(port_name, BAUD, 0.1)
+        try:
+            print("waiting for the radio: turn it off, hold PTT and turn it on", flush=True)
+            radio = Bootloader(port)
+            version = radio.wait(LISTEN_S)
+            if version not in BOOTLOADERS:
+                raise ProtocolError(f"bootloader {version} is not known here ({', '.join(BOOTLOADERS)} is); "
+                                    "nothing was written")
+            print(f"bootloader {version}\nThe firmware in the radio is erased and replaced by "
+                  f"{firmware.version} ({len(firmware.data)} bytes, {path.name}).\n"
+                  f"The way back is {stock.version} ({way_back.name}).")
+            if ask(f"Type {firmware.code} to write, anything else to stop: ").strip().upper() != firmware.code:
+                print("stopped; nothing was written")
+                return 1
+            sent = True
+            blocks = radio.flash(firmware, lambda done, count: done % 40 and done != count
+                                 or print(f"{done} of {count} blocks", flush=True))
+        finally:
+            port.close()
+    except (OSError, FirmwareError, DefinitionError, ProtocolError) as exc:
+        print(f"rigwarden: {exc}", file=sys.stderr)
+        if sent and "nothing was written" not in str(exc):
+            print("The radio may be without firmware now. Its bootloader is not touched: turn it off, hold PTT, "
+                  "turn it on and run this command again.", file=sys.stderr)
+        return 1
+    print(f"{blocks} blocks written and acknowledged; the radio starts {firmware.version}")
     return 0
 
 

@@ -106,6 +106,17 @@ On a UV-5R with firmware before BFB291, voice prompts, tuning steps, squelch thr
 
 `tried_on_radio` in each definition holds this record, field by field, and `memory_radios` shows it with `not_tried_on_radio`, the kinds nobody has tried at all. A plan that writes any other field or setting carries a warning that names it, and the operator sees it above the code that confirms the write. It is not refused: take a fresh backup, write one small change first, and check the radio before going on.
 
+## Alternative firmware
+
+The firmware of a Quansheng UV-K5, UV-K6 or UV-5R Plus can be replaced from a file, for example by egzumer or F4HWN, and by the maker's firmware again. `FIRMWARE.md` describes how the radio takes it, the steps, the checks and what was tried, and says why the Baofeng radios are left out.
+
+| Tool | Purpose |
+| --- | --- |
+| firmware_files | Files in `firmware_dir` with version and SHA-256, and for each radio how its firmware is replaced or why not |
+| firmware_listen | Name the bootloader of a radio in update mode; nothing is sent |
+| firmware_plan | Choose the new firmware and the maker's firmware for the way back; nothing is sent |
+| firmware_write | Replace the firmware after the operator confirms it |
+
 ## What stops a write
 
 1. `memory.write` is false for the rig.
@@ -157,6 +168,7 @@ A definition is JSON with `"format": "rigwarden-radio/1"`. Offsets are bytes in 
 
 - `id`, `vendor`, `model`, `notes`, `sources`
 - `after_write`: what the operator has to do with the radio after a write, shown in the plan, above the code that confirms it and in the answer to the write
+- `firmware_update`: how the firmware is replaced (`loader`, `bootloaders`, `how`, `tried`), or `why_not`. `radio-new` leaves it out: what holds for one radio may ruin a relabelled one
 - `tried_on_radio`: what was written to a real radio of this kind and read back, for any of `channels`, `special_channels`, `settings` and the names of `lists`: `{"channels": {"fields": ["freq_hz", "name", "clear"], "result": "2026-12-23: channel 900 added and cleared; the memory read back matched byte for byte"}}`. `fields` names the channel fields, settings or list fields that were really written, `clear` that an entry was emptied. Leave out the rest, however similar; a plan that writes it then carries a warning
 - `chirp`: vendor, model and class name written into exported .img files, and `firmware_key` if CHIRP wants the firmware in its metadata
 - `protocol`: `name` plus the protocol's settings (baud, identification bytes, write ranges, block sizes)

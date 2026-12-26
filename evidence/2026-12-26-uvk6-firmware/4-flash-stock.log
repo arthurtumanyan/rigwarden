@@ -1,0 +1,12 @@
+[11:54:26] update mode, bootloader 2.00.06
+[11:54:36] steady for 10 s
+[11:54:36] plan {'id': '02d5c4b4', 'rig': 'k6', 'firmware': {'file': 'stock-2.01.36.bin', 'version': '2.01.36', 'size': 59008, 'room': 61440, 'sha256': 'd1d88763a471e5bcd8cd4704ed6e22822541c66fd6d5c918194f0a323a994d3a', 'alternative': False}, 'way_back': {'file': 'stock-2.01.36.bin', 'version': '2.01.36', 'size': 59008, 'room': 61440, 'sha256': 'd1d88763a471e5bcd8cd4704ed6e22822541c66fd6d5c918194f0a323a994d3a', 'alternative': False}, 'backup': 'a170df2f6efc', 'warnings': ['the latest backup was read from firmware F4HWN v4.3, and the way back is 2.01.36']}
+[11:54:36] asked: REPLACE THE FIRMWARE of k6 (/dev/serial/by-path/pci-0000:00:14.0-usb-0:10.2:1.0-port0).
+  new: 2.01.36 (stock-2.01.36.bin, 59008 bytes, SHA-256 d1d88763a471e5bc...)
+  way back: 2.01.36 (stock-2.01.36.bin); memory backup a170df2f6efc
+  note: the latest backup was read from firmware F4HWN v4.3, and the way back is 2.01.36
+The firmware in the radio is erased first. The battery has to be charged, and the plug must not be moved until it is done (about a minute).
+Update mode: turn the radio off, hold PTT and turn it on. The screen stays dark and the lamp is lit. Press the plug fully in.
+Type 5A92 to write, or decline.
+[11:55:01] {'rig': 'k6', 'bootloader': '2.00.06', 'blocks_written': 231, 'acknowledged': True, 'version': '2.01.36', 'sha256': 'd1d88763a471e5bcd8cd4704ed6e22822541c66fd6d5c918194f0a323a994d3a', 'next': 'Turn the radio off and on. The flash cannot be read back: memory_backup shows the version that runs, and memory_diff with the earlier backup what changed in the settings memory.'}
+exit=0

@@ -1,0 +1,10 @@
+[11:55:30] restore plan: writable True, 1 channels, 0 settings, problems []
+[11:55:30] asked: Write backup 33e14c2f64ad (6 bytes differ) and 1 channel change(s) to Quansheng UV-K5/UV-K6 (k6, /dev/serial/by-path/pci-0000:00:14.0-usb-0:10.2:1.0-port0):
+  F4B: changed 311.1000 MHz FM TX 311.1000 '' (freq_hz)
+WARNING: never written to a real UV-K5/UV-K6, only to a simulated one: special channels (freq_hz); check the radio after the write and keep its backup
+WARNING: 2 bytes differ from backup 33e14c2f64ad in parts that rigwarden never writes; they stay as the radio has them
+WARNING: channel F4B transmits outside the licence, as in backup 33e14c2f64ad: phone from 311092000 Hz to 311108000 Hz is not inside a segment that US FCC Part 97, Amateur Extra, Region 2 (lower 48 states) allows for phone
+WARNING: channel 1 (unchanged) transmits outside the licence: phone from 144017000 Hz to 144033000 Hz is not inside a segment that US FCC Part 97, Amateur Extra, Region 2 (lower 48 states) allows for phone
+After a write, pull the plug and turn the radio off and on once; plug in again only while it is on.
+Type B756 to write, or decline.
+[11:55:31] {'blocks_written': 3, 'verified': True, 'image': 'a170df2f6efc', 'changes': 1, 'settings': 0, 'lists': 0, 'after_write': 'After a write, pull the plug and turn the radio off and on once; plug in again only while it is on.'}

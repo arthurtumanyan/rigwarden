@@ -13,6 +13,9 @@
    "result": "2026-12-25: both changed and restored; the memory read back matched byte for byte, the effect on the radio was not checked"
   }
  },
+ "firmware_update": {
+  "why_not": "No way to replace the firmware and no alternative firmware is known. The related UV-5R keeps its firmware in read-only memory; the UV-82's processor was not examined."
+ },
  "notes": [
   "Settings are read and written (memory_settings). Turn the radio off and on after a write, so that it reads them again. Squelch thresholds and band limits are read only.",
   "Same memory map as the UV-5R; the identification, the name characters (lower case too) and the top of the UHF range differ.",

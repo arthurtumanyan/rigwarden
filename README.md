@@ -23,6 +23,7 @@ No code in this phase can key a transmitter. The rigctld client sends only comma
 | memory_radios, memory_backup, memory_backups, memory_channels, memory_settings, memory_lists, memory_diff, memory_verify | Channels, settings and lists of radios on a programming cable |
 | memory_plan, memory_write | Plan edits of channels, settings and lists, or put an earlier backup back, and write after the operator confirms |
 | memory_export | A memory image as a CHIRP .img file or CHIRP CSV |
+| firmware_files, firmware_listen, firmware_plan, firmware_write | Replace the firmware of a Quansheng UV-K5 family radio from a file on the host, after the operator confirms |
 | audit_tail | Hash-chained audit log of every call |
 
 ## Licence profiles
@@ -54,6 +55,10 @@ Any rig with a Hamlib backend works through rigctld; what it supports is read fr
 Radios with a programming cable (UV-K5, UV-K6, UV-5R, UV-82, UV-10R, FT-70D, AT-D878UVII so far) can be backed up, edited and written through a `memory` block on their rig entry. Writes are off until `memory.write` is true, every channel, changed VFO and changed list entry that can transmit must fit the licence profile, band limits and calibration are read only, and the operator confirms each write by typing a code. Radios are JSON definitions; `python -m rigwarden radio-new` and `radio-check` help add one. See `RADIOS.md`.
 
 The Baofeng DM-1702 is defined too, with its settings, zones, contacts, group lists and messages; the channels of a scan list are shown only. On a radio with firmware V02.02.022 a channel, a zone, a contact, a group list, a message, two settings, a scan list name and the power of a VFO were written, read back and restored; the other fields have been written to a simulated radio only.
+
+## Alternative firmware
+
+A Quansheng UV-K5, UV-K6 or UV-5R Plus can be given another firmware, and the maker's again, through the `firmware_` tools or `python -m rigwarden firmware-flash`. This is off until `memory.flash` is true for the rig and `firmware_dir` names a folder with the files; rigwarden downloads none. No alternative firmware is known for the supported Baofeng radios. See `FIRMWARE.md`.
 
 ## Running
 

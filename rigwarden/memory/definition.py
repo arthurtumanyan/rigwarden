@@ -145,6 +145,7 @@ class RadioDefinition:
     lists: dict[str, RecordList] = field(repr=False)
     block_checksums: tuple[tuple[int, int, int], ...] = ()
     path: Path | None = None
+    firmware_update: dict = field(default_factory=dict, repr=False)     # how its firmware is replaced, or why not
     after_write: str = ""                                               # what the operator does with the radio then
     tried: dict[str, dict] = field(default_factory=dict, repr=False)    # what was written on a real radio
     sets: tuple[RadioDefinition, ...] = field(default=(), repr=False)   # one definition per special set
@@ -213,6 +214,7 @@ class RadioDefinition:
             "lists": list(self.lists),
             "tried_on_radio": self.tried,
             "not_tried_on_radio": [kind for kind in self.kinds if kind not in self.tried],
+            "firmware_update": self.firmware_update,
             "notes": list(self.notes), "sources": list(self.sources),
         }
 
@@ -1211,7 +1213,7 @@ def parse_definition(raw: dict, path: Path | None = None) -> RadioDefinition:
         spec=spec, power_levels=levels, name_length=int(_need(name, "length", where)),
         name_charset=_need(name, "charset", where), name_upper=bool(name.get("upper", False)),
         chirp=raw.get("chirp", {}), notes=tuple(raw.get("notes", [])), sources=tuple(raw.get("sources", [])),
-        after_write=raw.get("after_write", ""),
+        after_write=raw.get("after_write", ""), firmware_update=_parse_firmware_update(raw, where),
         path=path,
     )
     sets = tuple(_parse_special(definition, s, where) for s in ch.get("special", []))
@@ -1235,6 +1237,13 @@ def parse_definition(raw: dict, path: Path | None = None) -> RadioDefinition:
         if unknown := set(record["fields"]) - definition.fields_of(kind):
             raise DefinitionError(f"{where}: tried_on_radio: {kind} has no field {', '.join(sorted(unknown))}")
     return definition
+
+
+def _parse_firmware_update(raw: dict, where: str) -> dict:
+    update = raw.get("firmware_update", {})
+    if update and set(update) not in ({"why_not"}, {"loader", "bootloaders", "how", "tried"}):
+        raise DefinitionError(f"{where}: firmware_update needs loader, bootloaders, how and tried, or why_not")
+    return update
 
 
 def _parse_special(main: RadioDefinition, raw: dict, where: str) -> RadioDefinition:

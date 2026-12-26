@@ -14,6 +14,16 @@
    "result": "2026-12-26, UV-K6, firmware 2.01.36: both changed and restored; the whole memory read back matched byte for byte, the effect on the radio was not checked"
   }
  },
+ "firmware_update": {
+  "loader": "quansheng-k5",
+  "bootloaders": [
+   "2.00.06",
+   "3.00.02",
+   "4.00.01"
+  ],
+  "how": "Update mode: turn the radio off, hold PTT and turn it on. The screen stays dark and the lamp is lit. Press the plug fully in.",
+  "tried": "2026-12-26: UV-K6 with bootloader 2.00.06, F4HWN 4.3 basic and back to 2.01.36; the other bootloaders on a simulated radio only"
+ },
  "notes": [
   "Stock firmware only; the protocol refuses firmware it does not know.",
   "Settings are read and written (memory_settings). Transmit band settings are read only, and the calibration is never written. The VFOs are special channels, F1A to F7B, one for A and B on each band.",

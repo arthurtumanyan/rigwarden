@@ -12,7 +12,7 @@
     {"id": "ht", "name": "Handheld on the APRS decoder", "known_radio": "yaesu-ft70d",
      "memory": {"radio": "yaesu-ft70d", "port": "/dev/serial/by-id/usb-26aa_001b_000000000000-if00", "write": false}},
     {"id": "k5", "name": "UV-K5 on its programming cable", "known_radio": "quansheng-uv-k5",
-     "memory": {"radio": "quansheng-uv-k5", "port": "/dev/ttyUSB2", "write": false}}
+     "memory": {"radio": "quansheng-uv-k5", "port": "/dev/ttyUSB2", "write": false, "flash": false}}
   ],
   "wsjtx": {"host": "127.0.0.1", "port": 2237, "log_qsos": true},
   "n1mm": {"host": "127.0.0.1", "port": 12060},

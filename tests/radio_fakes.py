@@ -64,6 +64,70 @@ class FakeK5(FakePort):
             self.reset = True
 
 
+class FakeK5Bootloader(FakePort):
+    """A UV-K5 in its firmware update mode, with the rules read from bootloader 2.00.06.
+    ``lose_answers`` and ``lose_blocks`` name transfers, counted from 0, that get lost."""
+
+    def __init__(self, version: str = "2.00.06", lose_answers=(), lose_blocks=()):
+        super().__init__()
+        self.version = version
+        self.lose_answers, self.lose_blocks = set(lose_answers), set(lose_blocks)
+        self.flash = bytearray(b"\x55" * 0xF000)
+        self.open = False
+        self.state, self.last, self.count, self.session = "idle", 0, 0, b""
+        self.transfers = 0
+        self.erased = 0
+
+    def _reply(self, data: bytes):
+        self.output += (b"\xab\xcd" + struct.pack("<H", len(data)) + QuanshengK5.obfuscate(data + b"\xff\xff")
+                        + b"\xdc\xba")
+
+    def read(self, count: int) -> bytes:
+        if not self.output and self.state == "idle":
+            self._reply(b"\x18\x05\x20\x00" + bytes(16) + self.version.encode().ljust(16, b"\x00") if self.version
+                        else b"\x18\x05\x00\x00" + bytes(16))
+        return super().read(count)
+
+    def write(self, data: bytes):
+        length = struct.unpack("<H", data[2:4])[0]
+        plain = QuanshengK5.obfuscate(data[4:4 + length + 2])
+        cmd = plain[:length]
+        assert data[:2] == b"\xab\xcd" and data[-2:] == b"\xdc\xba" and len(data) == length + 8
+        assert struct.unpack("<H", plain[length:])[0] == QuanshengK5.crc16(cmd)
+        if cmd[:2] == b"\x30\x05":
+            self.open |= cmd[4:5] in (b"*", self.version[:1].encode())
+        elif cmd[:2] == b"\x19\x05":
+            transfer, self.transfers = self.transfers, self.transfers + 1
+            if transfer not in self.lose_blocks:
+                self._block(cmd, transfer not in self.lose_answers)
+        else:
+            raise AssertionError(f"unexpected command {cmd[:2].hex()}")
+
+    def _block(self, cmd: bytes, answered: bool):
+        number, count = struct.unpack("<HH", cmd[8:12])
+        refusal = b"\x1a\x05\x08\x00" + bytes(6) + b"\x01\x00"
+        if not self.open:
+            self._reply(refusal)
+            return
+        if number == 0:
+            self.session, self.count, self.state = cmd[4:8], count, "writing"
+            self.flash[:] = b"\xff" * len(self.flash)
+            self.erased += 1
+        elif self.state != "writing":
+            return
+        elif number != self.last + 1 or cmd[4:8] != self.session:
+            self.state = "failed"
+            self._reply(refusal)
+            return
+        assert number < 240   # the bootloader itself does not check this
+        self.flash[number * 256:number * 256 + 256] = cmd[16:272]
+        self.last = number
+        if answered:
+            self._reply(b"\x1a\x05\x08\x00" + self.session + struct.pack("<HBB", number, 0, 0))
+        if number + 1 == self.count:
+            self.state = "done"
+
+
 class FakeUv5r(FakePort):
     """A UV-5R answering to one identification magic.
 

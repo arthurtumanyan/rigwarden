@@ -1,0 +1,4 @@
+[11:55:07] answered: 2.01.36
+[11:55:23] now 67397816f9be, {'firmware': '2.01.36', 'firmware_supported': True}, 17 channels
+[11:55:23] 8 bytes differ from 33e14c2f64ad: ['0xcf0', '0xcf1', '0xcf2', '0xe2b', '0xe83', '0xe85', '0x1ff0', '0x1ff1']; in the calibration (0x1e00-0x1fff): 2
+[11:55:23] {'channels': [('F4B', 'changed', ['freq_hz'])], 'settings': []}

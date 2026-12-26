@@ -1,0 +1,3 @@
+[11:46:58] backups 33e14c2f64ad and 33e14c2f64ad, same: True; {'firmware': '2.01.36', 'firmware_supported': True}, 17 channels
+[11:46:58] file {'file': 'f4hwn-4.3-basic.bin', 'version': '*F4HWN v4.3', 'size': 61208, 'room': 61440, 'sha256': '6ce012303613134b989739d50589d8e380389f5c7b19b7a5df6c2195533ff8d7', 'alternative': True}
+[11:46:58] file {'file': 'stock-2.01.36.bin', 'version': '2.01.36', 'size': 59008, 'room': 61440, 'sha256': 'd1d88763a471e5bcd8cd4704ed6e22822541c66fd6d5c918194f0a323a994d3a', 'alternative': False}

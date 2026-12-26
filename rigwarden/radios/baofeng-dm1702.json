@@ -37,6 +37,9 @@
    "result": "2026-12-26, firmware V02.02.022: a message added; kept over the restart, the memory read back matched byte for byte and the first content was put back"
   }
  },
+ "firmware_update": {
+  "why_not": "No alternative firmware is known: OpenGD77 covers the DM-1701, DM-1801 (first hardware) and RD-5R, not the DM-1702. MD1702-tools can send the maker's own images, and warns that writing to radios with L05 firmware was reported to brick them."
+ },
  "notes": [
   "The radio keeps its channels without gaps: only the next number can be added and only the last one cleared. A new channel shows on the radio once a zone holds it.",
   "Channels 1-372 only: the sources disagree on where the radio keeps the names after 372. They also disagree on the place of channel 85, which is reported but never written, so channels can be added up to 84.",

@@ -24,11 +24,13 @@ class ConfigError(ValueError):
 @dataclass(frozen=True)
 class MemoryLink:
     """A programming cable: the radio definition, the serial port, whether writes are allowed,
-    and the firmware version of a radio whose model the operator checked by hand."""
+    the firmware version of a radio whose model the operator checked by hand, and whether the
+    radio's firmware may be replaced."""
     radio: str
     port: str
     write: bool
     firmware: str = ""
+    flash: bool = False
 
 
 @dataclass(frozen=True)
@@ -60,6 +62,7 @@ class StationConfig:
     memory_path: Path
     log_path: Path
     audit_path: Path
+    firmware_dir: Path | None = None
 
     def rig(self, rig_id: str) -> Rig:
         for rig in self.rigs:
@@ -159,6 +162,9 @@ def load_config(path: Path | str) -> StationConfig:
     radio_dir = local_path("radio_dir")
     if radio_dir is not None and not radio_dir.is_dir():
         raise ConfigError(f"radio_dir not found: {radio_dir}")
+    firmware_dir = local_path("firmware_dir")
+    if firmware_dir is not None and not firmware_dir.is_dir():
+        raise ConfigError(f"firmware_dir not found: {firmware_dir}")
     data_dir = Path(raw.get("data_dir", base))
     return StationConfig(
         callsign=callsign,
@@ -178,6 +184,7 @@ def load_config(path: Path | str) -> StationConfig:
         memory_path=data_dir / "memory",
         log_path=data_dir / "qso-log.sqlite",
         audit_path=data_dir / "audit.jsonl",
+        firmware_dir=firmware_dir,
     )
 
 
@@ -196,4 +203,7 @@ def _memory_link(rig_id: str, raw) -> MemoryLink | None:
     firmware = raw.get("firmware", "")
     if not isinstance(firmware, str) or firmware != firmware.strip():
         raise ConfigError(f"rig {rig_id}: memory.firmware must be the version text memory_backup shows")
-    return MemoryLink(radio, port, write, firmware)
+    flash = raw.get("flash", False)
+    if not isinstance(flash, bool):
+        raise ConfigError(f"rig {rig_id}: memory.flash must be true or false")
+    return MemoryLink(radio, port, write, firmware, flash)

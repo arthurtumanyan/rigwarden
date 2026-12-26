@@ -25,6 +25,7 @@ from .cty import CountryFile
 from .intake import LogIntake
 from .licence import check_transmission as licence_check
 from .memory.definition import load_definitions
+from .memory.flasher import Flasher
 from .memory.programmer import Programmer, ProgrammingError
 from .memory.protocols import ProtocolError, open_radio
 from .memory.store import ImageStore
@@ -42,7 +43,8 @@ INSTRUCTIONS = (
     "The log takes QSOs from the operator, from WSJT-X and from N1MM-style contest loggers; "
     "in a contest session it checks dupes, numbers and scores QSOs and writes Cabrillo. "
     "Radios on a programming cable can have their channel memories backed up, planned and "
-    "written; each write waits for the operator to confirm it."
+    "written; each write waits for the operator to confirm it. The firmware of a Quansheng UV-K5 or "
+    "UV-K6 can be replaced from a file on the host, with a confirmation of its own."
 )
 
 STATUS_LEVELS = ("STRENGTH", "SWR", "ALC", "RFPOWER_METER_WATTS")
@@ -68,6 +70,7 @@ class Station:
         self.programmer = Programmer(config.rigs, load_definitions(config.radio_dirs),
                                      ImageStore(config.memory_path), config.licence,
                                      config.station_max_power_w, open_port=open_port)
+        self.flasher = Flasher(self.programmer, config.firmware_dir)
         self.clients = {rig.id: RigctlClient(rig.endpoint) for rig in config.rigs if rig.endpoint}
         self._caps: dict[str, dict] = {}
         self._space_weather_fetch = space_weather_fetch
@@ -129,6 +132,10 @@ def _band_or_none(freq_hz: int) -> str | None:
 
 class WriteConfirmation(BaseModel):
     code: str = Field(description="The code shown in the message, to write these channels to the radio")
+
+
+class FirmwareConfirmation(BaseModel):
+    code: str = Field(description="The code shown in the message, to replace the firmware of the radio")
 
 
 REFUSALS = (RigError, ConfigError, LogError, ProtocolError, ValueError)
@@ -478,6 +485,53 @@ def build_server(station: Station) -> MCPServer:
     memory_write.__annotations__["confirmation"] = Annotated[
         ElicitationResult[WriteConfirmation], Resolve(ask_operator)]
     server.tool()(audited_async(memory_write))
+
+    @server.tool()
+    @audited
+    def firmware_files() -> dict:
+        """Firmware files in the host's firmware_dir with version, size and SHA-256, those that cannot be
+        used and why, and for each radio definition how its firmware is replaced or why that is not
+        possible here. Files are put there by the operator; no tool downloads one."""
+        return station.flasher.files()
+
+    @server.tool()
+    @audited
+    def firmware_listen(rig_id: str) -> dict:
+        """Name the bootloader of a radio in firmware update mode, on its programming cable. Waits up to
+        a minute and sends nothing. firmware_files says how the radio is put in that mode."""
+        return station.flasher.listen(rig_id)
+
+    @server.tool()
+    @audited
+    def firmware_plan(rig_id: str, file: str, way_back: str) -> dict:
+        """Plan the replacement of a radio's firmware; nothing is sent. file: the new firmware,
+        way_back: the maker's firmware that brings the radio back, both names from firmware_files. To
+        return to the maker's firmware, name its file twice. Needs a memory_backup of the rig."""
+        return station.flasher.plan(rig_id, file, way_back)
+
+    def ask_firmware_operator(plan_id: str) -> Elicit[FirmwareConfirmation]:
+        try:
+            _, message = station.flasher.write_request(plan_id)
+        except ProgrammingError as exc:
+            station.audit.record("firmware_write", {"args": {"plan_id": plan_id}, "error": str(exc)})
+            raise ToolError(str(exc)) from exc
+        return Elicit(message, FirmwareConfirmation)
+
+    async def firmware_write(plan_id: str, confirmation) -> dict:
+        """Replace the firmware of a radio as planned. Allowed only when the rig's memory.flash is true
+        on the host; the operator must confirm it in the client by typing the code it shows, with the
+        radio in update mode. The old firmware is erased first. A write that breaks off is repeated
+        with a new plan, as the radio's bootloader stays in place."""
+        plan, _ = station.flasher.write_request(plan_id)
+        if confirmation.action != "accept" or not station.flasher.confirmed(plan, confirmation.data.code):
+            station.flasher.discard(plan)
+            raise ProgrammingError("the operator did not confirm the write; nothing was written, "
+                                   "and the plan is discarded")
+        return await anyio.to_thread.run_sync(station.flasher.write, plan)
+
+    firmware_write.__annotations__["confirmation"] = Annotated[
+        ElicitationResult[FirmwareConfirmation], Resolve(ask_firmware_operator)]
+    server.tool()(audited_async(firmware_write))
 
     @server.tool()
     @audited

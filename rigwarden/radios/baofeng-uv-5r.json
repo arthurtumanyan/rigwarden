@@ -3,6 +3,9 @@
  "id": "baofeng-uv-5r",
  "vendor": "Baofeng",
  "model": "UV-5R",
+ "firmware_update": {
+  "why_not": "The firmware is in read-only memory; it can neither be updated nor replaced."
+ },
  "notes": [
   "Settings are read and written (memory_settings). Turn the radio off and on after a write, so that it reads them again. Squelch thresholds and band limits are read only.",
   "Images are 8 identification bytes, the main memory (radio 0x0000-0x17FF) and the auxiliary block (radio 0x1EC0-0x1FFF), as CHIRP keeps them.",
