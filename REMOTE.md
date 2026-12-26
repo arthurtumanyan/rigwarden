@@ -25,6 +25,6 @@ It is off until `"remote": true` is set in the rig's `memory` block.
 
 PTT and the side keys are not offered, and no register of the radio chip is written. A radio can also be set to transmit without PTT, by VOX or as an answer to a DTMF call. The live state of the radio, which tells VOX and whether it transmits, and the setting for DTMF calls are read before keys are pressed or the frequency is changed, and again after keys. While one of them is on, only EXIT is pressed. F pressed before, by hand or in an earlier call, stops the next keys too, as it would change their meaning. All this is no lock in the radio itself.
 
-The firmware would allow it: in its direct control mode the chip can be set to transmit, but nothing in the radio then ends the transmission when the computer or the cable fails. Such a stop has to be added to the firmware before rigwarden transmits with it.
+The firmware would allow it: in its direct control mode the chip can be set to transmit, but nothing in the radio then ends the transmission when the computer or the cable fails. Such a stop has to be added to the firmware before rigwarden transmits with it. A changed firmware with a timed Morse command that keeps its own time limit is prepared in `firmware/timed-morse/`; it has not been on a radio yet.
 
 Tried on 2026-12-26 with a UV-K6 on a dummy load; the logs are in `evidence/2026-12-26-uvk6-remote/`.
